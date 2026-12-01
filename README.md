@@ -1,10 +1,90 @@
 <p align="center">
-  <img src="assets/v2s-pre1/hero.jpg" width="100%" alt="SnapRef v2s PRE1">
+  <img src="assets/moss-pre1/hero.jpg" width="100%" alt="SnapRef Moss PRE1, reference adapter for MOSS-Image">
 </p>
 
 > [!NOTE]
-> **New: SnapRef Moss PRE1**, the first SnapRef for MOSS-Image. It is a separate adapter with its own node and
-> Apache-2.0 weights. See [SnapRef Moss PRE1](#snapref-moss-pre1-moss-image).
+> **SnapRef Moss PRE1 is the first SnapRef for [MOSS-Image](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base).**
+> Give it one to four pictures of a character and write only the scene: no LoRA training, no caption for the picture.
+> It is a preview with a single mode: the character comes together with the look of its picture.
+> SnapRef Moss is a separate adapter with its own node in [`comfyui_nodes/snapref_moss/`](comfyui_nodes/snapref_moss)
+> and Apache-2.0 weights. **SnapRef for Anima** (v2s PRE1, v2a stable) is [further down this page](#snapref-for-anima);
+> the two are not interchangeable.
+
+> [!IMPORTANT]
+> **Like SnapRef?** A ⭐ on [GitHub](https://github.com/ArcAnima/SnapRef) or a coffee on
+> [Ko-fi](https://ko-fi.com/luis3207) keeps the GPUs running.
+
+<p align="center">
+  <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1"><img src="https://img.shields.io/badge/🤗%20weights-SnapRef%20Moss%20PRE1-9db84a" alt="weights SnapRef Moss PRE1"></a>
+  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-moss"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Try%20SnapRef%20Moss-ffcc4d" alt="Try SnapRef Moss on Hugging Face Spaces"></a>
+  <a href="https://civitai.com/models/3028191/snapref?modelVersionId=3497592"><img src="https://img.shields.io/badge/Civitai-SnapRef%20Moss-1769ff" alt="Civitai SnapRef Moss"></a>
+  <a href="https://ko-fi.com/luis3207"><img src="https://img.shields.io/badge/Ko--fi-Support_SnapRef-ff5e5b?logo=kofi&amp;logoColor=white" alt="Support SnapRef on Ko-fi"></a>
+  <a href="https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base"><img src="https://img.shields.io/badge/base-MOSS--Image%20Base-4b5bd6" alt="base model"></a>
+  <a href="comfyui_nodes/snapref_moss"><img src="https://img.shields.io/badge/ComfyUI-custom%20node-1b1b1f" alt="ComfyUI"></a>
+  <a href="https://github.com/ArcAnima/SnapRef/blob/main/LICENSE"><img src="https://img.shields.io/badge/code-Apache--2.0-2ea44f" alt="code license"></a>
+</p>
+
+<p align="center">
+  <b>One reference image. Any pose, any scene.</b><br>
+  Drop a picture of your character on the node and write the scene.<br>
+  Add more pictures of the same character when one view does not show enough.
+</p>
+
+<p align="center">
+  <a href="#quick-start-for-snapref-moss">Quick start</a> ·
+  <a href="comfyui_nodes/snapref_moss/README.md">Node guide</a> ·
+  <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1">Model card</a> ·
+  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-moss">Try the demo</a> ·
+  <a href="#more-snapref-moss-figures">More figures</a> ·
+  <a href="#snapref-for-anima">SnapRef for Anima</a>
+</p>
+
+<img src="assets/moss-pre1/gallery_wall.jpg" width="100%" alt="A gallery of seventeen SnapRef Moss outputs, each made from reference pictures of its character and a scene prompt">
+
+<sub>Each picture was made from reference pictures of its character and a prompt that names only the scene.
+The girl in the hat appears nine times, always from the same single reference picture.</sub>
+
+## Quick start for SnapRef Moss
+
+1. Install MOSS-Image in ComfyUI. From [Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image):
+   `moss_image_base_bf16.safetensors` into `models/diffusion_models/`, `qwen3.5_9b_bf16.safetensors` into
+   `models/text_encoders/`, `flux2-vae_small.safetensors` into `models/vae/`. Tested with ComfyUI 0.43.0.
+2. Copy [`comfyui_nodes/snapref_moss/`](comfyui_nodes/snapref_moss) from this repository into
+   `ComfyUI/custom_nodes/` and restart ComfyUI. The folder itself is the node, under any name.
+3. Download [`snapref_moss_v1_pre1.safetensors`](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1/resolve/main/snapref_moss_v1_pre1.safetensors?download=true)
+   (363 MB, or the 188 MB FP8 file) to `ComfyUI/models/snapref_moss/`.
+4. Open [`workflows/snapref_moss.json`](comfyui_nodes/snapref_moss/workflows/snapref_moss.json), drop a picture of
+   your character on the **SnapRef Moss** node, write the scene and queue.
+
+The node guide is in [`comfyui_nodes/snapref_moss/README.md`](comfyui_nodes/snapref_moss/README.md)
+([한국어](comfyui_nodes/snapref_moss/README.ko.md)). The
+[model card](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1) has all figures, the settings and the checks.
+
+## More SnapRef Moss figures
+
+<img src="assets/moss-pre1/same_cafe.jpg" width="100%" alt="Two cafe scenes drawn six times with the same prompt and seed: without a reference, with four single reference pictures, and with three pictures of one character">
+
+<sub>Same prompt and seed in every column of a row; only the reference changes. The left column is MOSS-Image alone.
+With a reference, the character arrives together with the way its picture is drawn.</sub>
+
+<details>
+<summary><strong>One picture in many scenes, several pictures of one character, reference weights</strong></summary>
+
+<img src="assets/moss-pre1/one_picture_scenes.jpg" width="100%" alt="One reference picture and eight outputs in different scenes">
+
+<img src="assets/moss-pre1/multi_reference.jpg" width="100%" alt="A close-up and a full-body picture of one character, used alone and together; two more characters with three pictures each">
+
+<img src="assets/moss-pre1/reference_weights.jpg" width="100%" alt="Two pictures of one character in different outfits; the weights move the result from one outfit to the other">
+
+</details>
+
+---
+
+## SnapRef for Anima
+
+<p align="center">
+  <img src="assets/v2s-pre1/hero.jpg" width="100%" alt="SnapRef v2s PRE1">
+</p>
 
 > [!NOTE]
 > **SnapRef v2s PRE1 = SnapRef v2a stable + a new Style mode.** Character & Style and Character give
@@ -38,7 +118,6 @@
 </p>
 
 <p align="center">
-  <a href="#snapref-moss-pre1-moss-image">SnapRef Moss</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#v2s-pre1-style-mode">v2s Style mode</a> ·
   <a href="#v2a-stable">v2a stable</a> ·
@@ -48,64 +127,6 @@
   <a href="#roadmap">Roadmap</a> ·
   <a href="#changelog">Changelog</a>
 </p>
-
----
-
-## SnapRef Moss PRE1 (MOSS-Image)
-
-<p align="center">
-  <img src="assets/moss-pre1/hero.jpg" width="100%" alt="SnapRef Moss PRE1, reference adapter for MOSS-Image">
-</p>
-
-**SnapRef Moss PRE1 is the first SnapRef for [MOSS-Image](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base).**
-Give it one to four pictures of a character and write only the scene: no LoRA training, no caption for the picture.
-It is a preview with a single mode: the character comes together with the look of its picture. SnapRef Moss is a
-separate adapter with its own node in [`comfyui_nodes/snapref_moss/`](comfyui_nodes/snapref_moss); its files and the
-Anima files below are not interchangeable. Weights and node are released under the Apache License 2.0.
-
-<p align="center">
-  <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1"><img src="https://img.shields.io/badge/🤗%20weights-SnapRef%20Moss%20PRE1-9db84a" alt="weights SnapRef Moss PRE1"></a>
-  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-moss"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Try%20SnapRef%20Moss-ffcc4d" alt="Try SnapRef Moss on Hugging Face Spaces"></a>
-  <a href="https://civitai.com/models/3028191/snapref?modelVersionId=3497592"><img src="https://img.shields.io/badge/Civitai-SnapRef%20Moss-1769ff" alt="Civitai SnapRef Moss"></a>
-  <a href="https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base"><img src="https://img.shields.io/badge/base-MOSS--Image%20Base-4b5bd6" alt="base model"></a>
-  <a href="comfyui_nodes/snapref_moss"><img src="https://img.shields.io/badge/ComfyUI-custom%20node-1b1b1f" alt="ComfyUI"></a>
-</p>
-
-<img src="assets/moss-pre1/gallery_wall.jpg" width="100%" alt="A gallery of seventeen SnapRef Moss outputs, each made from reference pictures of its character and a scene prompt">
-
-<sub>Each picture was made from reference pictures of its character and a prompt that names only the scene.
-The girl in the hat appears nine times, always from the same single reference picture.</sub>
-
-### Quick start for SnapRef Moss
-
-1. Install MOSS-Image in ComfyUI. From [Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image):
-   `moss_image_base_bf16.safetensors` into `models/diffusion_models/`, `qwen3.5_9b_bf16.safetensors` into
-   `models/text_encoders/`, `flux2-vae_small.safetensors` into `models/vae/`. Tested with ComfyUI 0.43.0.
-2. Copy [`comfyui_nodes/snapref_moss/`](comfyui_nodes/snapref_moss) from this repository into
-   `ComfyUI/custom_nodes/` and restart ComfyUI. The folder itself is the node, under any name.
-3. Download [`snapref_moss_v1_pre1.safetensors`](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1/resolve/main/snapref_moss_v1_pre1.safetensors?download=true)
-   (363 MB, or the 188 MB FP8 file) to `ComfyUI/models/snapref_moss/`.
-4. Open [`workflows/snapref_moss.json`](comfyui_nodes/snapref_moss/workflows/snapref_moss.json), drop a picture of
-   your character on the **SnapRef Moss** node, write the scene and queue.
-
-The node guide is in [`comfyui_nodes/snapref_moss/README.md`](comfyui_nodes/snapref_moss/README.md)
-([한국어](comfyui_nodes/snapref_moss/README.ko.md)). The
-[model card](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1) has all figures, the settings and the checks.
-
-<details>
-<summary><strong>More SnapRef Moss figures</strong></summary>
-
-<img src="assets/moss-pre1/same_cafe.jpg" width="100%" alt="Two cafe scenes drawn six times with the same prompt and seed: without a reference, with four single reference pictures, and with three pictures of one character">
-
-<sub>Same prompt and seed in every column of a row; only the reference changes. The left column is MOSS-Image alone.</sub>
-
-<img src="assets/moss-pre1/one_picture_scenes.jpg" width="100%" alt="One reference picture and eight outputs in different scenes">
-
-<img src="assets/moss-pre1/multi_reference.jpg" width="100%" alt="A close-up and a full-body picture of one character, used alone and together; two more characters with three pictures each">
-
-<img src="assets/moss-pre1/reference_weights.jpg" width="100%" alt="Two pictures of one character in different outfits; the weights move the result from one outfit to the other">
-
-</details>
 
 ---
 
