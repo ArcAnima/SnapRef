@@ -32,6 +32,7 @@
 
 <p align="center">
   <a href="#quick-start-for-snapref-moss">Quick start</a> ·
+  <a href="#install-update-or-remove-with-an-ai-agent">Install with an agent</a> ·
   <a href="comfyui_nodes/snapref_moss/README.md">Node guide</a> ·
   <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1">Model card</a> ·
   <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-moss">Try the demo</a> ·
@@ -44,7 +45,23 @@
 <sub>Each picture was made from reference pictures of its character and a prompt that names only the scene.
 The girl in the hat appears nine times, always from the same single reference picture.</sub>
 
+## Install, update or remove with an AI agent
+
+An AI coding agent that can reach the computer your ComfyUI is on can do the setup for you. Copy this into it:
+
+```text
+Set up SnapRef in my ComfyUI. Download https://raw.githubusercontent.com/ArcAnima/SnapRef/main/AGENT_SETUP.md,
+read the whole file, and follow it exactly: ask me each of its questions and wait for my answer before every step.
+```
+
+The agent asks you three short questions, one at a time: what to do (install or update, or remove), which node
+(**SnapRef for Anima**, **SnapRef Moss** or both), and which ComfyUI. It changes nothing before the third answer.
+It handles the node only: the adapter weights are still step 3 of the quick starts below. You can write to it in
+your own language. What it follows is in [`AGENT_SETUP.md`](AGENT_SETUP.md).
+
 ## Quick start for SnapRef Moss
+
+Or [let an AI agent do steps 2 and 3](#install-update-or-remove-with-an-ai-agent).
 
 1. Install MOSS-Image in ComfyUI. From [Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image):
    `moss_image_base_bf16.safetensors` into `models/diffusion_models/`, `qwen3.5_9b_bf16.safetensors` into
@@ -164,6 +181,8 @@ Download v2s PRE1 from [Hugging Face](https://huggingface.co/0ppxnhximxr/snapref
 | ⚖️ **Reference weights** | `weight_1` … `weight_3`: how much each reference counts, without slowing generation down. |
 
 ## Quick start
+
+Or [let an AI agent do steps 2 and 3](#install-update-or-remove-with-an-ai-agent).
 
 1. Install Anima base v1.0 with its text encoder and VAE in ComfyUI.
 2. Copy [`comfyui_nodes/snapref/`](comfyui_nodes/snapref) from this repository to `ComfyUI/custom_nodes/snapref/`
