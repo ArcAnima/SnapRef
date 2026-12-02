@@ -54,14 +54,14 @@ class PackageLayoutTests(unittest.TestCase):
 
     def test_repository_root_is_a_custom_node(self):
         module, web = load_custom_node(ROOT)
-        self.assertEqual(set(module.NODE_CLASS_MAPPINGS), {"SnapRefSimple", "SnapRef"})
+        self.assertEqual(set(module.NODE_CLASS_MAPPINGS), {"SnapRefSimple", "SnapRef", "SnapRefMixSockets"})
         self.assertEqual(module.NODE_DISPLAY_NAME_MAPPINGS["SnapRefSimple"], "SnapRef")
         self.assertTrue(os.path.isfile(os.path.join(web, "snapref.js")))
         self.assertNotIn("AnimaRefDatagen", " ".join(module.NODE_CLASS_MAPPINGS))   # training nodes stay internal
 
     def test_copied_subfolder_still_works(self):
         module, web = load_custom_node(self.copy)
-        self.assertEqual(set(module.NODE_CLASS_MAPPINGS), {"SnapRefSimple", "SnapRef"})
+        self.assertEqual(set(module.NODE_CLASS_MAPPINGS), {"SnapRefSimple", "SnapRef", "SnapRefMixSockets"})
         self.assertTrue(os.path.isfile(os.path.join(web, "snapref.js")))
 
     def test_both_installed_register_once_in_either_order(self):
@@ -70,7 +70,7 @@ class PackageLayoutTests(unittest.TestCase):
                     self.assertLogs(level="WARNING") as logs:
                 a, web_a = load_custom_node(first)
                 b, web_b = load_custom_node(second)
-                self.assertEqual(set(a.NODE_CLASS_MAPPINGS), {"SnapRefSimple", "SnapRef"})
+                self.assertEqual(set(a.NODE_CLASS_MAPPINGS), {"SnapRefSimple", "SnapRef", "SnapRefMixSockets"})
                 self.assertIsNotNone(web_a)
                 self.assertEqual(b.NODE_CLASS_MAPPINGS, {})
                 self.assertEqual(b.NODE_DISPLAY_NAME_MAPPINGS, {})
@@ -81,7 +81,7 @@ class PackageLayoutTests(unittest.TestCase):
         with patch.dict(sys.modules, {}):
             load_custom_node(ROOT)
             again, web = load_custom_node(ROOT)
-        self.assertEqual(set(again.NODE_CLASS_MAPPINGS), {"SnapRefSimple", "SnapRef"})
+        self.assertEqual(set(again.NODE_CLASS_MAPPINGS), {"SnapRefSimple", "SnapRef", "SnapRefMixSockets"})
         self.assertIsNotNone(web)
 
     def test_root_imports_outside_comfyui(self):

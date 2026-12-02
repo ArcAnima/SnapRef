@@ -133,3 +133,99 @@ test('the mode bar lays out every mode in one row', () => {
   assert.doesNotMatch(seg, /grid-template-columns/);
   assert.match(source, /\.sr-seg button\.dis \{/);
 });
+
+// ---------------------------------------------------------------------------------------------- Mix
+
+test('Mix roles: one mode per slot, the slot default for a missing or unknown entry', () => {
+  const parseRoles = vm.runInNewContext(`(${topLevel('parseRoles')})`);
+  // the same cases as tests/test_mix_rules.py (the node reads the text the same way)
+  assert.deepEqual(plain(parseRoles('', 4)), ['char', 'style', 'style', 'style']);
+  assert.deepEqual(plain(parseRoles(undefined, 2)), ['char', 'style']);
+  assert.deepEqual(plain(parseRoles('style,cs,char', 4)), ['style', 'cs', 'char', 'style']);
+  assert.deepEqual(plain(parseRoles(' char , style ', 2)), ['char', 'style']);
+  assert.deepEqual(plain(parseRoles('image', 3)), ['char', 'style', 'style']);   // a workflow saved before Mix
+  assert.deepEqual(plain(parseRoles('style,,pose', 3)), ['style', 'style', 'style']);
+});
+
+test('Mix roles follow their pictures when a slot is removed', () => {
+  const after = vm.runInNewContext(`(${topLevel('rolesAfterRemove')})`);
+  const roles = ['char', 'cs', 'style', 'char', 'style', 'style', 'style', 'style'];
+  // four slots shown, slot 2 removed: slots 3 and 4 move up, the freed last slot goes back to its default
+  assert.deepEqual(plain(after(roles, 2, 4)), ['char', 'style', 'char', 'style', 'style', 'style', 'style', 'style']);
+  // two slots shown: nothing moves, the second slot is cleared
+  assert.deepEqual(plain(after(['char', 'cs'], 2, 2)), ['char', 'style']);
+  assert.deepEqual(plain(after(['cs', 'char', 'cs'], 3, 3)), ['cs', 'char', 'style']);
+});
+
+test('every Mix role has its own colour and wording', () => {
+  const roleCopy = vm.runInNewContext(`(${topLevel('roleCopy')})`);
+  const modeCopy = vm.runInNewContext(`(${topLevel('modeCopy')})`);
+  for (const key of ['cs', 'char', 'style']) {
+    const role = roleCopy(key);
+    assert.equal(role.key, key);
+    assert.equal(role.accent, modeCopy(key).accent);   // a role looks like the mode of the same name
+    assert.ok(role.short.length <= 5 && role.title.length > 10);
+  }
+  assert.equal(roleCopy('cs').tag, 'CHARACTER');
+  assert.equal(roleCopy('char').tag, 'CHARACTER');
+  assert.equal(roleCopy('style').tag, 'STYLE');
+  assert.equal(roleCopy('style').empty, modeCopy('Style').empty1);
+  assert.equal(roleCopy('something').key, 'char');
+});
+
+test('Mix has its own accent and the prompt line follows the pictures', () => {
+  const modeCopy = vm.runInNewContext(`(${topLevel('modeCopy')})`);
+  const mix = modeCopy('Mix');
+  assert.equal(mix.key, 'mix');
+  assert.ok(!['#ff6b35', '#5b9cf5', '#a98bf5'].includes(mix.accent));
+  assert.equal(modeCopy('mix').key, 'mix');
+  const mixPrompt = vm.runInNewContext(`(${topLevel('mixPrompt')})`);
+  const scene = 'Write only the scene';
+  assert.equal(mixPrompt(['char', 'style'], [true, true]), scene);
+  assert.equal(mixPrompt(['cs', 'style'], [true, false]), scene);                                   // C&S brings its look
+  assert.equal(mixPrompt(['char', 'style'], [true, false]), 'Write the scene · add artist tags for the style');
+  assert.equal(mixPrompt(['char', 'style'], [false, true]), 'Write the character and the scene');   // style pictures only
+  assert.equal(mixPrompt(['char', 'style'], [false, false]), scene);
+  assert.equal(mixPrompt(['style', 'char', 'style'], [true, true, false]), scene);
+});
+
+test('Mix is dimmed like Style on an adapter without a style branch', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(`${topLevel('modeNotice')}\n${topLevel('pickMode')}\n${topLevel('modeButton')}`, ctx);
+  assert.equal(ctx.modeNotice('Mix', false), 'This adapter has no Style mode, which Mix needs. Choose snapref_v2s_pre or another style adapter.');
+  assert.equal(ctx.modeNotice('Mix', null), '');
+  assert.equal(ctx.modeNotice('Mix', true), '');
+  assert.equal(ctx.pickMode('Mix', 'Mix', false), 'Mix');                 // a saved Mix value stays
+  assert.equal(ctx.pickMode('Character', 'Mix', false), 'Character');     // the dim button does nothing
+  assert.equal(ctx.pickMode('Character', 'Mix', null), 'Mix');
+  assert.equal(ctx.pickMode('Mix', 'Style', true), 'Style');
+  const tip = 'Mix needs an adapter with a style branch (e.g. snapref_v2s_pre)';
+  assert.deepEqual(plain(ctx.modeButton('Mix', 'Character', false)), { on: false, dis: true, title: tip });
+  assert.deepEqual(plain(ctx.modeButton('Mix', 'Mix', true)), { on: true, dis: false, title: '' });
+});
+
+test('the socket node says what is connected and what to write', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(`${topLevel('mixPrompt')}\n${topLevel('socketStatus')}`, ctx);
+  const s = (c, st, mode = 'Character') => plain(ctx.socketStatus(c, st, mode));
+  assert.deepEqual(s(0, 0), { character: 'not connected', style: 'not connected', prompt: 'Connect a character or a style picture' });
+  assert.deepEqual(s(1, 1), { character: '1 connected', style: '1 connected', prompt: 'Write only the scene' });
+  assert.deepEqual(s(2, 0), { character: '2 connected', style: 'not connected', prompt: 'Write the scene · add artist tags for the style' });
+  assert.equal(s(1, 0, 'Character & Style').prompt, 'Write only the scene');
+  assert.equal(s(0, 2).prompt, 'Write the character and the scene');
+});
+
+test('Mix cards are numbered within their own kind', () => {
+  const roleRank = vm.runInNewContext(`(${topLevel('roleRank')})`);
+  const roles = ['char', 'style', 'style', 'cs'];
+  assert.equal(roleRank(roles, 1), 1);   // CHARACTER
+  assert.equal(roleRank(roles, 2), 1);   // STYLE, not "STYLE 2": it is the first style picture
+  assert.equal(roleRank(roles, 3), 2);   // STYLE 2
+  assert.equal(roleRank(roles, 4), 2);   // CHARACTER 2: C&S and Char are both character pictures
+});
+
+test('the role switch and the wider Mix cards are styled', () => {
+  assert.match(source, /\.sr-role \{/);
+  assert.match(source, /\.sr-role\[hidden\]/);
+  assert.match(source, /\.sr-panel\[data-mode="mix"\] \.sr-cards \{/);
+});

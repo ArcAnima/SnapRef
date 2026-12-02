@@ -35,8 +35,11 @@ while the reference is encoded; a target-stream branch only in target calls (or 
 reference. With no branch active every hook computes exactly what it did before, so cs / char are unchanged.
 
 Mode style (an adapter with a style branch, e.g. snapref_v2s_pre): the reference is a picture in the wanted art
-style and only that style is taken; write the character and the scene in the prompt. One mode per node: a
-character reference and a style reference together were never trained.
+style and only that style is taken; write the character and the scene in the prompt. One mode per node here.
+
+Mix (mix.py: the SnapRef (Mix) node and the Mix mode of the simple node) gives every picture its own mode, so a
+character reference and a style reference work together. That combination was never trained; it reads through its
+own path (mix_attention.py) and leaves the single-mode paths in this file as they are.
 """
 from __future__ import annotations
 
@@ -908,6 +911,7 @@ class SnapRef:
 try:   # package import inside ComfyUI; plain file import in tests
     from . import simple as _simple   # noqa: E402
     from . import adapter_info as _adapter_info   # noqa: E402
+    from . import mix as _mix, mix_attention as _mix_attention, mix_rules as _mix_rules   # noqa: E402
 except ImportError:
     import importlib.util as _ilu
     import os as _os
@@ -918,13 +922,20 @@ except ImportError:
         spec.loader.exec_module(module)
         return module
     _simple, _adapter_info = _load_sibling("simple"), _load_sibling("adapter_info")
+    _mix, _mix_attention, _mix_rules = _load_sibling("mix"), _load_sibling("mix_attention"), _load_sibling("mix_rules")
 
 import types as _types   # noqa: E402
+
+# Mix (mix.py): every picture in its own mode, read through one model forward. One engine for the socket node and
+# for the Mix mode of the simple node; the single-mode paths above stay exactly as they are.
+_mix_apply = _mix.make_engine(sys.modules[__name__], _mix_rules, _mix_attention)
+SnapRefMixSockets = _mix.make_node(_adapter_files, _mix_apply)
 
 # the simple node reaches the core through a namespace (works both as a package module and as a loose file)
 SnapRefSimple = _simple.make_simple_node(_types.SimpleNamespace(
     _adapters=_adapters, _Adapter=_Adapter, _encode_image=_encode_image, _make_wrapper=_make_wrapper, _make_outer=_make_outer,
-    _adapter_block_map=_adapter_block_map, _require_comfyui=_require_comfyui, WRAPPER_KEY=WRAPPER_KEY))
+    _adapter_block_map=_adapter_block_map, _require_comfyui=_require_comfyui, WRAPPER_KEY=WRAPPER_KEY,
+    mix_apply=_mix_apply, mix_rules=_mix_rules))
 
 
 def _register_routes() -> None:
@@ -975,5 +986,6 @@ else:
     WEB_DIRECTORY = "./web"
     _register_routes()   # once per process: a second copy registering the same route would stop the server
     # "SnapRef" keeps its class name so saved workflows still load; it is shown as SnapRef (Advanced)
-    NODE_CLASS_MAPPINGS = {"SnapRefSimple": SnapRefSimple, "SnapRef": SnapRef}
-    NODE_DISPLAY_NAME_MAPPINGS = {"SnapRefSimple": "SnapRef", "SnapRef": "SnapRef (Advanced)"}
+    NODE_CLASS_MAPPINGS = {"SnapRefSimple": SnapRefSimple, "SnapRef": SnapRef, "SnapRefMixSockets": SnapRefMixSockets}
+    NODE_DISPLAY_NAME_MAPPINGS = {"SnapRefSimple": "SnapRef", "SnapRef": "SnapRef (Advanced)",
+                                  "SnapRefMixSockets": "SnapRef (Mix)"}

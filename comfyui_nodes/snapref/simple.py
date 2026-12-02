@@ -1,5 +1,6 @@
 """SnapRef (simple node): up to eight pictures of a character (Style mode: of an art style), Mode, Strength, Fidelity.
-Everything else at the trained defaults; the full set of inputs is on SnapRef (Advanced) in __init__.py."""
+Everything else at the trained defaults; the full set of inputs is on SnapRef (Advanced) in __init__.py.
+Mode Mix: every picture has its own mode (mix_roles), so a character picture and a style picture work together (mix.py)."""
 from __future__ import annotations
 
 import logging
@@ -12,7 +13,8 @@ import comfy.patcher_extension
 import folder_paths
 
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".avif")
-MODES = {"Character & Style": "cs", "Character": "char", "Style": "style"}   # Style needs an adapter with a style branch
+# Style needs an adapter with a style branch; Mix gives every picture its own mode (and needs one for style pictures)
+MODES = {"Character & Style": "cs", "Character": "char", "Style": "style", "Mix": "mix"}
 MAX_REFERENCES = 8
 
 
@@ -65,7 +67,9 @@ def make_simple_node(core):
                                                   "only the character; the style comes from the model and your prompt. "
                                                   "Style: only the art style of the picture; write the character and "
                                                   "the scene in the prompt; needs an adapter with a style branch, e.g. "
-                                                  "snapref_v2s_pre"}),
+                                                  "snapref_v2s_pre. Mix: every picture has its own mode, e.g. the "
+                                                  "character from one picture and the style from another; write "
+                                                  "only the scene"}),
                 "strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05,
                                        "tooltip": "how much the picture counts, LINEAR: 1 = as trained, 0 = off, 2 = twice. "
                                                   "SnapRef (Advanced) has a log-scale strength instead (0 = as trained; "
@@ -82,13 +86,18 @@ def make_simple_node(core):
             for i in range(3, MAX_REFERENCES + 1):
                 inputs["optional"][f"reference_{i}"] = (["none"] + images, {"default": "none"})
                 inputs["optional"][f"strength_{i}"] = ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05})
+            # last on purpose: a new input before the others would shift the saved values of older workflows
+            inputs["optional"]["mix_roles"] = ("STRING", {
+                "default": "", "tooltip": "Mix only: the mode of every picture, in order, e.g. \"char,style\" (cs, char "
+                                          "or style). Empty: the first picture is the character, the others the style"})
             return inputs
 
         RETURN_TYPES = ("MODEL",)
         FUNCTION = "apply"
         CATEGORY = "SnapRef"
         DESCRIPTION = ("Reference a character with up to eight pictures (write only the scene in the prompt), or in "
-                       "Style mode an art style (write the character and the scene).")
+                       "Style mode an art style (write the character and the scene). Mix: a character picture and a "
+                       "style picture together.")
 
         @classmethod
         def IS_CHANGED(cls, reference=None, reference_2="none", **kw):
@@ -107,15 +116,22 @@ def make_simple_node(core):
             return True
 
         def apply(self, model, clip, vae, adapter, reference, mode, strength, fidelity, reference_2="none", strength_2=1.0, **kw):
+            pairs = [(reference, strength), (reference_2, strength_2)]
+            pairs.extend((kw.get(f"reference_{i}", "none"), kw.get(f"strength_{i}", 1.0))
+                         for i in range(3, MAX_REFERENCES + 1))
+            if MODES[mode] == "mix":   # every picture in the mode of its slot, read by the Mix engine (mix.py)
+                roles = core.mix_rules.parse_roles(kw.get("mix_roles", ""), MAX_REFERENCES)
+                pictures = [(load_input_image(name), roles[i], float(w)) for i, (name, w) in enumerate(pairs)
+                            if name and name != "none" and w > 0]
+                if not pictures:
+                    return (model,)
+                return (core.mix_apply(model, clip, vae, adapter, pictures, float(fidelity)),)
             path = folder_paths.get_full_path_or_raise("loras", adapter)
             if path not in core._adapters:
                 core._adapters[path] = core._Adapter(path)
             ad = core._adapters[path]
             ad.check_mode(MODES[mode], adapter)   # style needs a style branch: say so before loading any picture
             refs, weights = [], []
-            pairs = [(reference, strength), (reference_2, strength_2)]
-            pairs.extend((kw.get(f"reference_{i}", "none"), kw.get(f"strength_{i}", 1.0))
-                         for i in range(3, MAX_REFERENCES + 1))
             for name, w in pairs:
                 if name and name != "none" and w > 0:
                     refs.append(load_input_image(name))

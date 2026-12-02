@@ -331,9 +331,10 @@ class ModeSchemaTests(BranchTestCase):
     def test_schemas_offer_style(self):
         advanced, simple = self.schemas()
         self.assertEqual(advanced["required"]["mode"][0], ["cs", "char", "style"])
-        self.assertEqual(simple["required"]["mode"][0], ["Character & Style", "Character", "Style"])
+        self.assertEqual(simple["required"]["mode"][0], ["Character & Style", "Character", "Style", "Mix"])
         self.assertEqual(simple["required"]["mode"][1]["default"], "Character & Style")
-        self.assertEqual(snapref._simple.MODES, {"Character & Style": "cs", "Character": "char", "Style": "style"})
+        self.assertEqual(snapref._simple.MODES, {"Character & Style": "cs", "Character": "char", "Style": "style",
+                                                 "Mix": "mix"})
 
     def test_mode_tooltips_explain_style_and_the_prompt(self):
         advanced, simple = self.schemas()
