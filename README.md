@@ -114,12 +114,14 @@ With a reference, the character arrives together with the way its picture is dra
   <b>Give Anima one picture. Take its character, or only its style.</b><br>
   Hair, eyes and outfit come from the reference and follow the new pose. The art style comes from the reference too,<br>
   or, with <code>mode char</code>, from the base model and your prompt.<br>
-  New in v2s: <b>Style</b> takes only the art style of the picture; you write the character in the prompt.
+  New in v2s: <b>Style</b> takes only the art style of the picture; you write the character in the prompt.<br>
+  New in the node: <b>Mix</b> takes the character from one picture and the art style from another.
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#v2s-pre1-style-mode">v2s Style mode</a> ·
+  <a href="#mix-a-character-picture-and-a-style-picture">Mix</a> ·
   <a href="#v2a-stable">v2a stable</a> ·
   <a href="#evaluation">Evaluation</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -152,6 +154,7 @@ Download v2s PRE1 from [Hugging Face](https://huggingface.co/0ppxnhximxr/snapref
 |---|---|
 | 🖌️ **Style mode** <sup>new in v2s</sup> | Any character, written in the prompt, in the art style of a picture. The picture's character stays out. |
 | 🖼️ **Several style pictures** <sup>new in v2s</sup> | Several pictures by the same artist, each with its own Strength, for a steadier style. |
+| 🧪 **Mix** <sup>new, experimental</sup> | A character picture and a style picture in one generation: every picture has its own mode. |
 | ⚡ **Fast** | The reference is encoded once and its keys/values are cached. Generation is about 15 % slower than plain Anima, and faster than the other Anima reference adapters. |
 | 🎯 **Scene-only prompts** | No character name, appearance or artist tags. The reference carries them. |
 | 🔌 **Drop-in node** | One ComfyUI node patches the model. Works with the bf16 and the FP8 Anima base. |
@@ -183,8 +186,9 @@ Download v2s PRE1 from [Hugging Face](https://huggingface.co/0ppxnhximxr/snapref
    v1a, v1b, v2a stable ([on Hugging Face](https://huggingface.co/0ppxnhximxr/snapref-v2a)) and the preview builds
    also have FP8 variants; the v2a file linked above is bf16. FP8 files store the LoRA matrices as E4M3FN with
    per-row scales; results can differ slightly from the bf16 file.
-4. Open one of the [eight v2s workflows](https://huggingface.co/0ppxnhximxr/snapref-v2s/tree/main/workflows):
-   `snapref_v2s_style.json` for Style mode, `snapref_v2s_simple.json` for the character modes. Choose your
+4. Open one of the [ten v2s workflows](https://huggingface.co/0ppxnhximxr/snapref-v2s/tree/main/workflows):
+   `snapref_v2s_style.json` for Style mode, `snapref_v2s_simple.json` for the character modes,
+   `snapref_v2s_mix.json` for [Mix](#mix-a-character-picture-and-a-style-picture). Choose your
    picture in the **SnapRef** node and queue. The [v2a node and workflows ZIP](https://civitai.com/api/download/models/3457619?type=Archive&format=Other)
    includes six workflows configured for `snapref_v2a.safetensors`; for Style mode, use the node from this repository.
 
@@ -204,12 +208,13 @@ holding tray, cafe interior, smile, cowboy shot
 > [!NOTE]
 > SnapRef is not a regular LoRA. Load it with a SnapRef node, not with LoraLoader.
 
-**Two nodes.**
+**Three nodes.**
 
 | node | for | inputs |
 |---|---|---|
-| **SnapRef** | everyone | up to eight pictures picked inside the node (click or drop), Mode (*Character & Style* / *Character* / *Style*), Strength per picture, Fidelity |
+| **SnapRef** | everyone | up to eight pictures picked inside the node (click or drop), Mode (*Character & Style* / *Character* / *Style* / *Mix*), Strength per picture, Fidelity |
 | **SnapRef (Advanced)** | full control | every setting (below and in the [v1a model card](https://huggingface.co/0ppxnhximxr/snapref-v1a#settings)); saved workflows open on it unchanged |
+| **SnapRef (Mix)** <sup>new</sup> | Mix with pictures from other nodes | `character` and `style` image sockets, a Strength for each side, Fidelity; see [Mix](#mix-a-character-picture-and-a-style-picture) |
 
 **Three modes.**
 
@@ -221,7 +226,8 @@ holding tray, cafe interior, smile, cowboy shot
 
 Style needs an adapter with a style branch, such as `snapref_v2s_pre1.safetensors`. With v2a or older files the Style
 button is dimmed; a workflow saved in Style mode keeps that setting and shows a warning until you select a v2s
-file. One node uses one mode: a character reference and a style reference in the same generation are not supported.
+file. These three modes use one mode for every picture in the node. To use a character picture and a style picture in
+the same generation, choose [**Mix**](#mix-a-character-picture-and-a-style-picture).
 
 After filling two pictures, click the square **+** button to the right of **Character** to add another
 reference slot (up to eight pictures of the same character, or in Style mode by the same artist). Each picture
@@ -309,6 +315,60 @@ part of training and are not in the evaluation below.</sub>
 > **Style mode in three steps.** Choose **Style**, put one or more pictures in the art style you want into the
 > picture slots, and write the character and the scene in the prompt. Keep Strength at `1.0` to start; lower a
 > picture's Strength (for example `0.35`) when it pulls too much of its own look into the result.
+
+## Mix: a character picture and a style picture
+
+> [!NOTE]
+> **Mix is experimental.** The adapter was trained with one mode at a time. Reading a character picture and a style
+> picture in the same generation was never trained and is not part of the [evaluation](#evaluation). It works
+> because only the reference side knows about modes: every picture is encoded in its own mode, and the model reads
+> all of them the same way.
+
+**Mix** gives every picture its own mode, so the character can come from one picture and the art style from
+another. It needs an adapter with a style branch, such as `snapref_v2s_pre1.safetensors`.
+
+**In the SnapRef node,** choose **Mix**. Every card gets a small switch:
+
+| switch | what the picture gives |
+|---|---|
+| **C&S** | the character, with the picture's own look |
+| **Char** | only the character |
+| **Style** | only the art style; the picture's character stays out |
+
+The first picture starts as **Char** and the others as **Style**. Each card shows its role (CHARACTER or STYLE) in
+the color of that mode, and the Prompt line under Fidelity says what to write for the pictures you put in.
+
+**With pictures from other nodes,** use **SnapRef (Mix)** and connect `character` and `style`:
+
+| SnapRef (Mix) input | default | |
+|---|---|---|
+| `character`, `character_2` | | pictures of the **same** character |
+| `style`, `style_2` | | pictures in the art style you want |
+| `character_mode` | Character | *Character*: only the character. *Character & Style*: the character with its picture's own look |
+| `character_strength`, `style_strength` | 1.0 | how much each side counts, linear (1 = as trained, 0 = left out) |
+| `fidelity` | 1.0 | as on SnapRef: lower follows the prompt more freely |
+
+Either side can be left unconnected. An IMAGE batch counts every picture in it; a node reads eight pictures at most.
+The character sockets and the style sockets carry the colors of the two modes, and a line under the inputs shows
+what is connected and what to write in the prompt.
+
+Write only the scene in the prompt, as in Character & Style:
+
+```text
+masterpiece, best quality, score_7, safe, 1girl, solo, sitting at a cafe table, holding a cup, smile, window, daylight
+```
+
+With style pictures alone, write the character as well, as in Style mode.
+
+> [!TIP]
+> **Which mode for the character picture?** **Char** takes the most from the style pictures. **C&S** also brings
+> the character picture's own look, so the character stays closer to its picture and takes less from the style
+> pictures. Start with Char and switch to C&S when the character drifts.
+
+How Mix reads the pictures: a style picture is read from 10/28 of the model's depth on. In a small test (three
+character and style pairs, two scenes, one seed) its style arrived through those blocks, and reading it in the earlier
+blocks as well added almost nothing. The whole CFG batch runs in one model forward. Character & Style, Character
+and Style are computed exactly as before.
 
 ## v2a stable
 
@@ -503,8 +563,8 @@ Data generation and training of v1a alone took about 120 H100 GPU-hours.
 
 ## Compatibility and troubleshooting
 
-- **Style button dimmed or missing.** Dimmed: the selected adapter has no Style mode (v2a and older files);
-  select `snapref_v2s_pre1.safetensors` or its FP8 file. Missing: an older SnapRef node is loaded. Update it in place and keep only
+- **Style or Mix button dimmed or missing.** Dimmed: the selected adapter has no Style mode (v2a and older files),
+  which Style and Mix need; select `snapref_v2s_pre1.safetensors` or its FP8 file. Missing: an older SnapRef node is loaded. Update it in place and keep only
   one SnapRef in `custom_nodes`; the copy that loads second is skipped with a warning in the ComfyUI log.
 - **Black image with an fp16 model or `--fast`.** Fixed in the node update of 2026-10-31. Anima overflows in
   fp16. ComfyUI runs the model in fp16 when the checkpoint is stored in fp16 (many merges), with `--fp16-unet`,
@@ -534,10 +594,17 @@ Style mode (v2s PRE1):
   when they matter.
 - Strength above `1.0` (or Advanced `strength` above `0`) brings in more of the pictures' character and follows the
   prompt less.
-- One node uses one mode. Combining a character reference and a style reference in the same generation is not
-  supported yet.
+- Character & Style, Character and Style use one mode for every picture. A character picture and a style picture
+  together need Mix (below).
 - Use pictures you have the right to use, and respect the artists whose work you reference. Artwork text or
   signature-like marks can be copied from a reference; inspect outputs before sharing them.
+
+Mix (experimental):
+
+- The combination of a character picture and a style picture was never trained and is not in the evaluation.
+- Parts of a style picture's character (an accessory, a piece of clothing) can show up on your character, more so
+  when the character picture is read weakly (low Strength or Fidelity).
+- Character pictures in Mix are views of one character. Two different characters are not supported in Mix.
 
 Character modes (v2a, unchanged in v2s):
 
@@ -548,6 +615,17 @@ Character modes (v2a, unchanged in v2s):
 - v2a `mode char`: a few outfit details of the reference can change (a patterned item drawn plain, a hat left out).
 
 ## Changelog
+
+### Node update, 2026-12-02: Mix
+
+- **Mix in SnapRef.** A fourth mode in which every picture has its own mode (C&S / Char / Style), so a character
+  picture and a style picture work in one generation. Experimental: this combination was never trained.
+- **New node SnapRef (Mix).** The same with image sockets (`character`, `style`) instead of the picture panel.
+- Mix reads a style picture from 10/28 of the model's depth on and runs the whole CFG batch in one model forward.
+- **Character & Style, Character and Style are unchanged** on SnapRef and SnapRef (Advanced). Saved workflows open
+  as before; the new `mix_roles` input sits at the end of the node. No new weights: Mix uses `snapref_v2s_pre1.safetensors`.
+- **Two new workflows:** Mix and Mix (sockets), among the
+  [ten v2s workflows](https://huggingface.co/0ppxnhximxr/snapref-v2s/tree/main/workflows).
 
 ### v2s PRE1
 
