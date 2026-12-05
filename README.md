@@ -19,6 +19,7 @@
   <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-moss"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Try%20SnapRef%20Moss-ffcc4d" alt="Try SnapRef Moss on Hugging Face Spaces"></a>
   <a href="https://civitai.com/models/3028191/snapref?modelVersionId=3497592"><img src="https://img.shields.io/badge/Civitai-SnapRef%20Moss-1769ff" alt="Civitai SnapRef Moss"></a>
   <a href="https://ko-fi.com/luis3207"><img src="https://img.shields.io/badge/Ko--fi-Support_SnapRef-ff5e5b?logo=kofi&amp;logoColor=white" alt="Support SnapRef on Ko-fi"></a>
+  <a href="https://discord.gg/9JfBRpAmPZ"><img src="https://img.shields.io/badge/Discord-Join_SnapRef-5865F2?logo=discord&amp;logoColor=white" alt="Join the SnapRef Discord"></a>
   <a href="https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base"><img src="https://img.shields.io/badge/base-MOSS--Image%20Base-4b5bd6" alt="base model"></a>
   <a href="comfyui_nodes/snapref_moss"><img src="https://img.shields.io/badge/ComfyUI-custom%20node-1b1b1f" alt="ComfyUI"></a>
   <a href="https://github.com/ArcAnima/SnapRef/blob/main/LICENSE"><img src="https://img.shields.io/badge/code-Apache--2.0-2ea44f" alt="code license"></a>
@@ -122,6 +123,7 @@ With a reference, the character arrives together with the way its picture is dra
   <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-v2s"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Try%20SnapRef%20v2s-ffcc4d" alt="Try SnapRef v2s on Hugging Face Spaces"></a>
   <a href="https://civitai.com/models/3028191/snapref"><img src="https://img.shields.io/badge/Civitai-SnapRef-1769ff" alt="Civitai SnapRef"></a>
   <a href="https://ko-fi.com/luis3207"><img src="https://img.shields.io/badge/Ko--fi-Support_SnapRef-ff5e5b?logo=kofi&amp;logoColor=white" alt="Support SnapRef on Ko-fi"></a>
+  <a href="https://discord.gg/9JfBRpAmPZ"><img src="https://img.shields.io/badge/Discord-Join_SnapRef-5865F2?logo=discord&amp;logoColor=white" alt="Join the SnapRef Discord"></a>
   <a href="https://huggingface.co/circlestone-labs/Anima"><img src="https://img.shields.io/badge/base-Anima%20v1.0-4b5bd6" alt="base model"></a>
   <a href="https://github.com/ArcAnima/SnapRef/tree/main/comfyui_nodes/snapref"><img src="https://img.shields.io/badge/ComfyUI-custom%20node-1b1b1f" alt="ComfyUI"></a>
   <a href="https://github.com/ArcAnima/SnapRef/blob/main/LICENSE"><img src="https://img.shields.io/badge/code-Apache--2.0-2ea44f" alt="code license"></a>
