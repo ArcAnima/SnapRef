@@ -15,7 +15,7 @@ No LoRA training, no caption for the picture.
 Nothing else is required. Optional: `pip install onnxruntime` in ComfyUI's Python removes the background of
 pictures that have no transparency (see [Backgrounds](#backgrounds)).
 
-Needs a ComfyUI that includes MOSS-Image. Tested with ComfyUI 0.43.0; `comfy/ldm/moss_image/model.py` is unchanged
+Needs ComfyUI 0.43.0 or newer (0.42.x has MOSS-Image but not the reference support this node uses). Tested with ComfyUI 0.43.0; `comfy/ldm/moss_image/model.py` is unchanged
 up to 0.47.0.
 
 ## Quick start
@@ -117,6 +117,7 @@ sampling and speed are the same for both.
 | `no adapter file` | Put the adapter into `models/snapref_moss` and press R. |
 | `is a SnapRef adapter for Anima` | That file belongs to the Anima node. |
 | `works with MOSS-Image models only` | The `MODEL` input is another model family. |
+| `needs ComfyUI 0.43.0 or newer` | Your ComfyUI has MOSS-Image but is too old for reference support (0.42.x). Update ComfyUI. |
 | `does not fit this ComfyUI's MOSS-Image code` | ComfyUI changed the code this node hooks into. Update the node. |
 | `the VAE gave a latent of shape ...` | Connect the VAE that belongs to MOSS-Image. |
 | `background 'remove' needs a foreground mask` | Install onnxruntime, connect a mask, or choose `auto` / `keep`. |

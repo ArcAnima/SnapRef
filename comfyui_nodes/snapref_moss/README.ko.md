@@ -14,7 +14,7 @@ LoRA 학습도, 그림 설명(캡션)도 필요 없습니다.
 그 밖에 설치할 것은 없습니다. 선택 사항으로, ComfyUI의 파이썬에 `pip install onnxruntime`을 해 두면 투명 배경이
 아닌 그림의 배경을 지워 줍니다([배경](#배경) 참고).
 
-MOSS-Image가 들어 있는 ComfyUI가 필요합니다. ComfyUI 0.43.0에서 시험했고, 이 노드가 기대는
+ComfyUI 0.43.0 이상이 필요합니다(0.42.x에도 MOSS-Image는 있지만 이 노드가 쓰는 참조 기능이 없습니다). ComfyUI 0.43.0에서 시험했고, 이 노드가 기대는
 `comfy/ldm/moss_image/model.py`는 0.47.0까지 바뀌지 않았습니다.
 
 ## 바로 쓰기
@@ -117,6 +117,7 @@ FP8은 디스크와 내려받는 양만 줄입니다. 노드가 파일을 읽을
 | `no adapter file` | 어댑터를 `models/snapref_moss`에 넣고 R을 누르세요. |
 | `is a SnapRef adapter for Anima` | Anima 노드용 파일입니다. |
 | `works with MOSS-Image models only` | `MODEL` 입력이 다른 계열의 모델입니다. |
+| `needs ComfyUI 0.43.0 or newer` | ComfyUI에 MOSS-Image는 있지만 참조 기능이 없는 옛 버전(0.42.x)입니다. ComfyUI를 업데이트하세요. |
 | `does not fit this ComfyUI's MOSS-Image code` | 이 노드가 붙는 ComfyUI 코드가 바뀌었습니다. 노드를 업데이트하세요. |
 | `the VAE gave a latent of shape ...` | MOSS-Image에 맞는 VAE를 연결하세요. |
 | `background 'remove' needs a foreground mask` | onnxruntime을 설치하거나, 마스크를 연결하거나, `auto` / `keep`을 고르세요. |

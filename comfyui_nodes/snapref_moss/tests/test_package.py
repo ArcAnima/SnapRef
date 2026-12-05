@@ -463,3 +463,27 @@ def test_compat_check_names_what_is_missing():
     del dm.layers[0].comfy_attention
     with pytest.raises(RuntimeError, match=r"Block\.comfy_attention"):
         CP.check_model(dm)
+
+
+def _bare_model(name, module, **attrs):
+    cls = type(name, (), {"__module__": module})
+    dm = cls()
+    for k, v in attrs.items():
+        setattr(dm, k, v)
+    return dm
+
+
+def test_compat_check_says_update_comfyui_for_an_older_moss():
+    # ComfyUI 0.42.x: MOSSImage has layers and time_embedding but not yet preprocess_refs
+    old = _bare_model("MOSSImage", "comfy.ldm.moss_image.model", layers=[object()], time_embedding=object())
+    with pytest.raises(RuntimeError, match=r"needs ComfyUI 0\.43\.0 or newer.*Update ComfyUI"):
+        CP.check_model(old)
+
+
+def test_compat_check_keeps_models_only_for_other_families():
+    # ERNIE-Image also has layers and time_embedding: it is not a MOSS-Image model, and updating would not help
+    ernie = _bare_model("ErnieImageModel", "comfy.ldm.ernie.model", layers=[object()], time_embedding=object())
+    with pytest.raises(RuntimeError, match="MOSS-Image models only; the connected model is ErnieImageModel"):
+        CP.check_model(ernie)
+    with pytest.raises(RuntimeError, match="MOSS-Image models only"):
+        CP.check_model(_bare_model("Anima", "comfy.ldm.cosmos.predict2"))
