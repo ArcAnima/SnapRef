@@ -424,6 +424,115 @@ def test_memory_hook_follows_comfyui_unload(tmp_path, monkeypatch):
     assert RT.STORE.cache is None and calls == [("empty", False), ("empty", True), "unload"]
 
 
+def test_read_rows_folds_the_rows_instead_of_copying_the_references():
+    """several reading rows against one shared K/V: the same as each row reading on its own, with no per-row copy"""
+    g = torch.Generator().manual_seed(3)
+    n, H, L, R, D = 3, 4, 5, 7, 8
+    q = torch.randn(n, H, L, D, generator=g, dtype=torch.float64)
+    kv = torch.randn(1, R, 2, H * D, generator=g, dtype=torch.float64)
+    k = kv[:, :, 0].reshape(1, R, H, D).transpose(1, 2)            # strided views, as the cache hands them
+    v = kv[:, :, 1].reshape(1, R, H, D).transpose(1, 2)
+    lam = torch.rand(H, generator=g, dtype=torch.float64)
+    share = torch.tensor([1.0, 0.25, 0.5], dtype=torch.float64)
+    bias = torch.randn(R, generator=g, dtype=torch.float64)
+    for b in (None, bias):
+        want = torch.cat([A.read_additive(q[j:j + 1], k, v, lam, bias=b) * share[j] for j in range(n)])
+        got = A.read_rows(q, k, v, share[:, None] * lam[None], bias=None if b is None else b.reshape(1, 1, 1, -1))
+        assert torch.allclose(got, want, **CLOSE)
+        one = A.read_rows(q[:1], k, v, lam[None], bias=None if b is None else b.reshape(1, 1, 1, -1))
+        assert torch.allclose(one, A.read_additive(q[:1], k, v, lam, bias=b), **CLOSE)
+
+
+def test_rows_and_scales_go_to_the_device_once():
+    sel = RT.RowSel([0, 2], 4)
+    t = torch.arange(8.0).reshape(4, 2)
+    assert sel.index(t.device) is sel.index(t.device) and torch.equal(sel.take(t), t[[0, 2]])
+    copy = sel.take_copy(t)
+    copy += 1
+    assert torch.equal(t, torch.arange(8.0).reshape(4, 2))                   # its own tensor, also for a view
+    view = RT.RowSel([1, 2], 4).take_copy(t)
+    view += 1
+    assert torch.equal(t, torch.arange(8.0).reshape(4, 2))
+    lam = torch.rand(3, 2, dtype=torch.float32)
+    sc = RT._Scale(lam, torch.tensor([1.0, 0.5]))
+    like = torch.zeros(1, dtype=torch.float64)
+    assert sc.on(1, like).shape == (2, 2) and sc.on(0, like).data_ptr() == sc.on(0, like).data_ptr()
+    assert torch.equal(sc.on(2, like), lam[2].double()[None] * torch.tensor([1.0, 0.5], dtype=torch.float64)[:, None])
+
+
+def test_encode_writes_into_one_buffer_with_the_same_keys(tmp_path):
+    """encode() copies every reference into one preallocated K/V; it equals encoding each alone, dropping the tokens
+    not kept and concatenating, and a reference with no kept token is not encoded at all"""
+    dm = FakeMOSS()
+    ad = adapter(tmp_path)
+    lats = ref_latents(3)
+    keeps = [None, torch.tensor([4, 0, 2]), torch.tensor([], dtype=torch.long)]
+    r = reader(ad, lats, keeps=keeps)
+    calls = []
+    orig = dm.preprocess_refs
+    dm.preprocess_refs = lambda refs, to={}: calls.append(1) or orig(refs, to)
+    cache = r.encode(dm, torch.device("cpu"), torch.float64)
+    assert len(calls) == 2 and cache.sizes == [6, 3, 0] and cache.total == 9
+    r2 = reader(ad, lats[:2])
+    parts = []
+    for lat, keep in zip(lats[:2], keeps[:2]):
+        ref = reader(ad, [lat]).encode(dm, torch.device("cpu"), torch.float64).kv
+        parts.append(ref if keep is None else ref.index_select(3, keep))
+    assert torch.equal(cache.kv, torch.cat(parts, dim=3)) and r2 is not None
+    empty = reader(ad, lats[:1], keeps=[torch.tensor([], dtype=torch.long)]).encode(dm, torch.device("cpu"), torch.float64)
+    assert empty.total == 0 and empty.kv.shape[:3] == (1, len(dm.layers), 2) and len(calls) == 4
+    per_token = len(dm.layers) * 2 * dm.video_embedder.weight.shape[0] * 8
+    assert r.encode_bytes(dm, torch.float64) == per_token * (9 * 9 // 8 + 6)
+
+
+def test_memory_hook_respects_a_running_call_and_free_memory(tmp_path, monkeypatch):
+    import sys
+    import types
+    comfy, mm = types.ModuleType("comfy"), types.ModuleType("comfy.model_management")
+    free = {"bytes": 0}
+    asked = []
+    mm.unload_all_models = lambda *a, **k: None
+    mm.soft_empty_cache = lambda force=False: None
+    mm.get_free_memory = lambda device=None, torch_free_too=False: free["bytes"]
+    mm.free_memory = lambda memory_required, device, keep_loaded=[], **k: asked.append((memory_required, keep_loaded))
+    mm.current_loaded_models = []
+    comfy.model_management = mm
+    monkeypatch.setitem(sys.modules, "comfy", comfy)
+    monkeypatch.setitem(sys.modules, "comfy.model_management", mm)
+    assert RT.hook_memory_release()
+    dm = FakeMOSS()
+    x, t, ctx = inputs()
+    r = reader(adapter(tmp_path))
+    run(dm, r, x, t, ctx)
+    # inside this node's model call: a forced empty (an attention OOM retry) and a free_memory keep the K/V,
+    # an unload waits for the call to end
+    with RT.STORE.in_use():
+        mm.soft_empty_cache(True)
+        mm.free_memory(1e30, "cuda")
+        assert RT.STORE.cache is not None
+        mm.unload_all_models()
+        assert RT.STORE.cache is not None and RT.STORE.pending
+    assert RT.STORE.cache is None and not RT.STORE.pending
+    # free_memory outside a call: the K/V stay while the memory asked for fits, and go when it does not
+    run(dm, r, x, t, ctx)
+    free["bytes"] = 10 ** 9
+    mm.free_memory(10 ** 6, "cuda")
+    assert RT.STORE.cache is not None
+    mm.free_memory(10 ** 12, "cuda")
+    assert RT.STORE.cache is None and not RT.STORE.holding()
+    # make_room asks ComfyUI only when the K/V do not fit, keeping the sampled model
+    asked.clear()
+    held = types.SimpleNamespace(model=types.SimpleNamespace(model=types.SimpleNamespace(diffusion_model=dm)))
+    other = types.SimpleNamespace(model=types.SimpleNamespace(model=types.SimpleNamespace(diffusion_model=object())))
+    mm.current_loaded_models = [other, held]
+    RT.make_room(dm, "cuda", 10 ** 6)
+    assert asked == []
+    RT.make_room(dm, "cuda", 10 ** 12)
+    assert asked == [(10 ** 12, [held])]
+    RT.make_room(dm, "cpu", 10 ** 12)
+    assert len(asked) == 1
+
+
 def test_a_reader_does_not_pin_its_adapter_in_ram(tmp_path):
     """ComfyUI keeps node outputs (readers) around. The adapter is looked up by path, read again when it was dropped,
     and the K/V made with it stay valid because its identity is the file, not the object."""

@@ -41,6 +41,23 @@ def read_additive(q_t, k_r, v_r, lam: torch.Tensor, bias: Optional[torch.Tensor]
     return r * lam.reshape(1, -1, 1, 1).to(r.dtype)
 
 
+def read_rows(q_t, k_r, v_r, scale: torch.Tensor, bias: Optional[torch.Tensor] = None) -> torch.Tensor:
+    """read_additive for several reading rows that share one set of reference keys and values.
+
+    q_t (n, H, L, D); k_r, v_r (1, H, R, D), views are fine. The rows are folded into the query length, (1, H, n*L, D):
+    every query attends on its own, so this is the same softmax, and the reference K/V (R can be tens of thousands of
+    tokens) is never copied once per row. scale (n, H) or (1, H): lam per head, times the row's share. bias: None or
+    the log bias per reference key, already shaped (1, 1, 1, R) in q's dtype and device (see read_additive)."""
+    n, H, L, D = q_t.shape
+    if k_r.shape[0] != 1 or v_r.shape[0] != 1:
+        raise ValueError("read_rows: the reference keys and values must be one shared set (batch 1)")
+    q = q_t if n == 1 else q_t.transpose(0, 1).reshape(1, H, n * L, D)
+    r = F.scaled_dot_product_attention(q, k_r, v_r, attn_mask=bias)
+    if n > 1:
+        r = r.reshape(H, n, L, D).transpose(0, 1)
+    return r * scale.reshape(scale.shape[0], H, 1, 1).to(r.dtype)
+
+
 def pair_frequencies(axes_dim: Sequence[int], theta: float = 10000.0):
     """(omega, axis) per rotation pair of a head, omega in float64 (CPU)."""
     omegas, axis = [], []
@@ -57,14 +74,19 @@ def axis_pairs(axes_dim: Sequence[int], axis: int) -> slice:
     return slice(start, start + axes_dim[axis] // 2)
 
 
-def rotate_pairs(a: torch.Tensor, b: torch.Tensor, shift: float, omega: torch.Tensor):
+def rotation(shift: float, omega: torch.Tensor, device, work: torch.dtype):
+    """(cos, sin) of shift * omega: the angle in float64 on the CPU, the result in work on the device"""
+    ang = float(shift) * omega
+    return torch.cos(ang).to(device=device, dtype=work), torch.sin(ang).to(device=device, dtype=work)
+
+
+def rotate_pairs(a: torch.Tensor, b: torch.Tensor, shift: float, omega: torch.Tensor, cs=None):
     """Rotate the pair halves a, b (..., n) by shift * omega (omega: (n,) float64 on the CPU). The angle is computed
     in float64 on the CPU, the rotation in float32 on the tensors' device (float64 arithmetic is missing on MPS and
     Intel XPU, and the model's keys are never float64 there); float64 halves (the CPU tests) rotate in float64.
-    Returns the working dtype. RoPE composes: R(p + s) = R(s) R(p)."""
+    Returns the working dtype. RoPE composes: R(p + s) = R(s) R(p). cs: (cos, sin) from rotation() for the same shift,
+    device and working dtype, when many tensors rotate by one shift (one copy to the device instead of one each)."""
     work = torch.float64 if a.dtype == torch.float64 else torch.float32
-    ang = float(shift) * omega
-    c = torch.cos(ang).to(device=a.device, dtype=work)
-    s = torch.sin(ang).to(device=a.device, dtype=work)
+    c, s = cs if cs is not None else rotation(shift, omega, a.device, work)
     a, b = a.to(work), b.to(work)
     return a * c - b * s, a * s + b * c
