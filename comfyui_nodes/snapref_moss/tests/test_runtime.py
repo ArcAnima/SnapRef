@@ -473,16 +473,23 @@ def test_encode_writes_into_one_buffer_with_the_same_keys(tmp_path):
     dm.preprocess_refs = lambda refs, to={}: calls.append(1) or orig(refs, to)
     cache = r.encode(dm, torch.device("cpu"), torch.float64)
     assert len(calls) == 2 and cache.sizes == [6, 3, 0] and cache.total == 9
-    r2 = reader(ad, lats[:2])
     parts = []
     for lat, keep in zip(lats[:2], keeps[:2]):
         ref = reader(ad, [lat]).encode(dm, torch.device("cpu"), torch.float64).kv
         parts.append(ref if keep is None else ref.index_select(3, keep))
-    assert torch.equal(cache.kv, torch.cat(parts, dim=3)) and r2 is not None
+    assert torch.equal(cache.kv, torch.cat(parts, dim=3))
+    # one full reference reuses preprocess_refs's output directly (no 2x buffer or copy)
+    ptrs = []
+    dm.preprocess_refs = lambda refs, to={}: (out := orig(refs, to), ptrs.append(out.data_ptr()))[0]
+    one_r = reader(ad, lats[:1])
+    one_cache = one_r.encode(dm, torch.device("cpu"), torch.float64)
+    assert one_cache.kv.data_ptr() == ptrs[-1]
+    dm.preprocess_refs = lambda refs, to={}: calls.append(1) or orig(refs, to)
     empty = reader(ad, lats[:1], keeps=[torch.tensor([], dtype=torch.long)]).encode(dm, torch.device("cpu"), torch.float64)
     assert empty.total == 0 and empty.kv.shape[:3] == (1, len(dm.layers), 2) and len(calls) == 4
     per_token = len(dm.layers) * 2 * dm.video_embedder.weight.shape[0] * 8
     assert r.encode_bytes(dm, torch.float64) == per_token * (9 * 9 // 8 + 6)
+    assert one_r.encode_bytes(dm, torch.float64) == per_token * (6 * 9 // 8)
 
 
 def test_memory_hook_respects_a_running_call_and_free_memory(tmp_path, monkeypatch):
@@ -513,9 +520,11 @@ def test_memory_hook_respects_a_running_call_and_free_memory(tmp_path, monkeypat
         mm.unload_all_models()
         assert RT.STORE.cache is not None and RT.STORE.pending
     assert RT.STORE.cache is None and not RT.STORE.pending
-    # free_memory outside a call: the K/V stay while the memory asked for fits, and go when it does not
+    # free_memory outside a call: the K/V stay for CPU requests or while the memory asked for fits, and go otherwise
     run(dm, r, x, t, ctx)
     free["bytes"] = 10 ** 9
+    mm.free_memory(10 ** 12, "cpu")
+    assert RT.STORE.cache is not None
     mm.free_memory(10 ** 6, "cuda")
     assert RT.STORE.cache is not None
     mm.free_memory(10 ** 12, "cuda")

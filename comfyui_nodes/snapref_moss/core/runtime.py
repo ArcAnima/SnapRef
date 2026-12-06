@@ -313,7 +313,8 @@ def _tokens(r) -> int:
 
 
 def _model_dim(dm) -> int:
-    return int(dm.video_embedder.weight.shape[0])
+    emb = dm.video_embedder
+    return int(getattr(emb, "out_features", None) or emb.weight.shape[0])
 
 
 def _holds_model(loaded, dm) -> bool:
@@ -676,6 +677,10 @@ class Reader:
                 if n == 0:                   # nothing of it is read: no need to encode it (each one is encoded alone)
                     continue
                 part = dm.preprocess_refs([r.latent.to(device=device, dtype=dtype)], to)     # (1, layers, 2, tokens, D)
+                if kv is None and n == total and r.keep is None:
+                    kv = part                # one full reference: reuse its buffer directly (no 2x peak or copy)
+                    off += n
+                    continue
                 if kv is None:
                     kv = part.new_empty(part.shape[:3] + (total,) + part.shape[4:])
                 dst = kv[:, :, :, off:off + n]
@@ -698,10 +703,14 @@ class Reader:
 
     def encode_bytes(self, dm, dtype) -> int:
         """What encode() and the first rotation allocate on the device: the K/V of the kept tokens, the f = 0 copy
-        (an eighth of the K/V) and one reference's full encoding while it is copied in."""
+        (an eighth of the K/V) and, when a separate buffer is needed, one reference's full encoding while it is copied in."""
         per_token = len(dm.layers) * 2 * _model_dim(dm) * torch.empty((), dtype=dtype).element_size()
-        kept = sum(_tokens(r) for r in self.refs)
-        full = max((r.latent.shape[-2] * r.latent.shape[-1] for r in self.refs if _tokens(r) > 0), default=0)
+        active = [(r, _tokens(r)) for r in self.refs if _tokens(r) > 0]
+        kept = sum(n for _, n in active)
+        if len(active) == 1 and active[0][0].keep is None:
+            full = 0
+        else:
+            full = max((r.latent.shape[-2] * r.latent.shape[-1] for r, _ in active), default=0)
         return int(per_token * (kept * 9 // 8 + full))
 
     def cache_for(self, dm, x, transformer_options=None) -> RefCache:
@@ -802,8 +811,8 @@ def _release_request(name, mm, a, k) -> None:
             return
         need = k.get("memory_required", a[0] if a else 0)
         device = k.get("device", a[1] if len(a) > 1 else None)
-        if device is not None and mm.get_free_memory(device) >= need:
-            return              # it fits as it is: keep the K/V for the next run with the same pictures
+        if device is not None and (torch.device(device).type == "cpu" or mm.get_free_memory(device) >= need):
+            return              # CPU request or it fits as it is: keep the K/V for the next run with the same pictures
         STORE.release()         # before ComfyUI unloads models for room: they cost more to bring back
     else:                       # unload_all_models
         if STORE.busy:
