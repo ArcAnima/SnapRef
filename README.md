@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="assets/moss-pre1/hero.jpg" width="100%" alt="SnapRef Moss PRE1, reference adapter for MOSS-Image">
+  <img src="assets/v3/hero.jpg" width="100%" alt="SnapRef v3 stable, reference adapter for Anima: two characters in one picture">
 </p>
 
 > [!NOTE]
-> **SnapRef Moss PRE1 is the first SnapRef for [MOSS-Image](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base).**
-> Give it one to four pictures of a character and write only the scene: no LoRA training, no caption for the picture.
-> It is a preview with a single mode: the character comes together with the look of its picture.
-> SnapRef Moss is a separate adapter with its own node in [`comfyui_nodes/snapref_moss/`](comfyui_nodes/snapref_moss)
-> and Apache-2.0 weights. **SnapRef for Anima** (v2s PRE1, v2a stable) is [further down this page](#snapref-for-anima);
+> **SnapRef v3 puts two characters in one picture.** Give [Anima](https://huggingface.co/circlestone-labs/Anima)
+> one picture of each character, tick **Two characters** and write only the scene: no masks, no regions, no training
+> per character. It is a new adapter trained from scratch: one file holds every mode (Character & Style,
+> Character, Style and Mix), with better one-character and Style results than v2. This is the stable release of v3.
+> **SnapRef Moss PRE1**, the separate adapter for MOSS-Image, is [further down this page](#snapref-moss);
 > the two are not interchangeable.
 
 > [!IMPORTANT]
@@ -15,36 +15,78 @@
 > [Ko-fi](https://ko-fi.com/luis3207) keeps the GPUs running.
 
 <p align="center">
-  <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1"><img src="https://img.shields.io/badge/🤗%20weights-SnapRef%20Moss%20PRE1-9db84a" alt="weights SnapRef Moss PRE1"></a>
-  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-moss"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Try%20SnapRef%20Moss-ffcc4d" alt="Try SnapRef Moss on Hugging Face Spaces"></a>
-  <a href="https://civitai.com/models/3028191/snapref?modelVersionId=3497592"><img src="https://img.shields.io/badge/Civitai-SnapRef%20Moss-1769ff" alt="Civitai SnapRef Moss"></a>
+  <a href="https://huggingface.co/0ppxnhximxr/snapref-v3"><img src="https://img.shields.io/badge/🤗%20weights-snapref--v3%20stable-e9c046" alt="weights v3 stable"></a>
+  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-v3"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Try%20SnapRef%20v3-ffcc4d" alt="Try SnapRef v3 on Hugging Face Spaces"></a>
+  <a href="https://huggingface.co/0ppxnhximxr/snapref-v2s"><img src="https://img.shields.io/badge/🤗%20weights-snapref--v2s%20PRE1-ff5a1f" alt="weights v2s PRE1"></a>
+  <a href="https://civitai.com/models/3028191/snapref?modelVersionId=3513887"><img src="https://img.shields.io/badge/Civitai-SnapRef-1769ff" alt="Civitai SnapRef"></a>
   <a href="https://ko-fi.com/luis3207"><img src="https://img.shields.io/badge/Ko--fi-Support_SnapRef-ff5e5b?logo=kofi&amp;logoColor=white" alt="Support SnapRef on Ko-fi"></a>
   <a href="https://discord.gg/9JfBRpAmPZ"><img src="https://img.shields.io/badge/Discord-Join_SnapRef-5865F2?logo=discord&amp;logoColor=white" alt="Join the SnapRef Discord"></a>
-  <a href="https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base"><img src="https://img.shields.io/badge/base-MOSS--Image%20Base-4b5bd6" alt="base model"></a>
-  <a href="comfyui_nodes/snapref_moss"><img src="https://img.shields.io/badge/ComfyUI-custom%20node-1b1b1f" alt="ComfyUI"></a>
+  <a href="https://huggingface.co/circlestone-labs/Anima"><img src="https://img.shields.io/badge/base-Anima%20v1.0-4b5bd6" alt="base model"></a>
+  <a href="comfyui_nodes/snapref"><img src="https://img.shields.io/badge/ComfyUI-custom%20node-1b1b1f" alt="ComfyUI"></a>
   <a href="https://github.com/ArcAnima/SnapRef/blob/main/LICENSE"><img src="https://img.shields.io/badge/code-Apache--2.0-2ea44f" alt="code license"></a>
 </p>
 
 <p align="center">
-  <b>One reference image. Any pose, any scene.</b><br>
-  Drop a picture of your character on the node and write the scene.<br>
-  Add more pictures of the same character when one view does not show enough.
+  <b>Two pictures in. Two characters out.</b><br>
+  One picture per character, and each keeps its own hair, face and outfit.<br>
+  One picture still gives the character, or only the art style, in any pose and scene, and does it better than v2.
 </p>
 
 <p align="center">
-  <a href="#quick-start-for-snapref-moss">Quick start</a> ·
+  <a href="#quick-start">Quick start</a> ·
   <a href="#install-update-or-remove-with-an-ai-agent">Install with an agent</a> ·
-  <a href="comfyui_nodes/snapref_moss/README.md">Node guide</a> ·
-  <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1">Model card</a> ·
-  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-moss">Try the demo</a> ·
-  <a href="#more-snapref-moss-figures">More figures</a> ·
-  <a href="#snapref-for-anima">SnapRef for Anima</a>
+  <a href="#v3-two-characters">Two characters</a> ·
+  <a href="#mix-a-character-picture-and-a-style-picture">Mix</a> ·
+  <a href="#evaluation">Evaluation</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#changelog">Changelog</a> ·
+  <a href="https://huggingface.co/0ppxnhximxr/snapref-v3">Model card</a> ·
+  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-v3">Try the demo</a> ·
+  <a href="#snapref-moss">SnapRef Moss</a>
 </p>
 
-<img src="assets/moss-pre1/gallery_wall.jpg" width="100%" alt="A gallery of seventeen SnapRef Moss outputs, each made from reference pictures of its character and a scene prompt">
+<img src="assets/v3/gallery_wall.jpg" width="100%" alt="A wall of nineteen SnapRef v3 outputs in different places and lights, nine of them with two characters, and a strip with the twenty reference pictures they started from">
 
-<sub>Each picture was made from reference pictures of its character and a prompt that names only the scene.
-The girl in the hat appears nine times, always from the same single reference picture.</sub>
+<sub>Nineteen outputs from twenty reference pictures. Nine of them hold two characters, each from its own picture.
+Every picture was made from one reference picture per character and a prompt for the scene. The strip at the bottom
+shows the pictures that went in.</sub>
+
+---
+
+This repository contains the ComfyUI nodes and the training, data generation and evaluation code for **SnapRef**,
+a reference adapter for [Anima](https://huggingface.co/circlestone-labs/Anima) base v1.0.
+**[v3](https://huggingface.co/0ppxnhximxr/snapref-v3)** is the newest release: a new adapter trained from
+scratch on about 700,000 generated pictures, with a **Two characters** check, every mode in one file and better
+one-character and Style results than v2. It is the stable release.
+**[v2s PRE1](https://huggingface.co/0ppxnhximxr/snapref-v2s)** (v2a stable plus Style mode) and
+**[v2a stable](https://civitai.com/models/3028191/snapref?modelVersionId=3457619)** remain available;
+[v1a](https://huggingface.co/0ppxnhximxr/snapref-v1a),
+[v1b](https://huggingface.co/0ppxnhximxr/snapref-v1b) and the earlier
+[pre1](https://huggingface.co/0ppxnhximxr/snapref-v2a-pre1) /
+[pre2](https://huggingface.co/0ppxnhximxr/snapref-v2a-pre2) builds remain available for comparison.
+The node in `comfyui_nodes/snapref/` supports all of these adapter versions.
+
+Download v3 from [Hugging Face](https://huggingface.co/0ppxnhximxr/snapref-v3). SnapRef is also on
+[Civitai](https://civitai.com/models/3028191/snapref?modelVersionId=3513887), together with the node and workflows ZIP. Try it in the
+[demo Space](https://huggingface.co/spaces/0ppxnhximxr/snapref-v3).
+
+## Highlights
+
+|  |  |
+|---|---|
+| 👥 **Two characters** <sup>new in v3</sup> | One picture per character and one check. Each character keeps its own hair, face and outfit: no masks, no regions, no training per character. |
+| 🧑‍🎨 **Two characters and a style picture** <sup>new in v3</sup> | In Mix, two pictures give the characters and a third gives the art style. |
+| 📦 **One file, every mode** <sup>new in v3</sup> | Character & Style, Character, Style, Mix and Two characters in `snapref_v3.safetensors`. |
+| 📈 **Better with one character and in Style** <sup>new in v3</sup> | Trained again from scratch on about 700,000 pictures: improved over v2 in Character & Style, Character and Style. |
+| 🖌️ **Style mode** | Any character, written in the prompt, in the art style of a picture. The picture's character stays out. |
+| 🖼️ **Several style pictures** | Several pictures by the same artist, each with its own Strength, for a steadier style. |
+| 🧪 **Mix** <sup>experimental</sup> | A character picture and a style picture in one generation: every picture has its own mode. |
+| ⚡ **Fast** | The reference is encoded once and its keys/values are cached. Generation is about 15 % slower than plain Anima, and faster than the other Anima reference adapters. |
+| 🎯 **Scene-only prompts** | No character name, appearance or artist tags. The reference carries them. |
+| 🔌 **Drop-in node** | One ComfyUI node patches the model. Works with the bf16 and the FP8 Anima base. |
+| 🎨 **Character reference** | `mode char` takes the character and leaves the reference's art style behind (much stronger in v2a). |
+| 🧩 **Several references, one character** | `image_2`, `image_3`: e.g. an upper-body shot for the face and a full-body shot for the outfit. |
+| ⚖️ **Reference weights** | `weight_1` … `weight_3`: how much each reference counts, without slowing generation down. |
 
 ## Install, update or remove with an AI agent
 
@@ -60,143 +102,23 @@ The agent asks you three short questions, one at a time: what to do (install or 
 It handles the node only: the adapter weights are still step 3 of the quick starts below. You can write to it in
 your own language. What it follows is in [`AGENT_SETUP.md`](AGENT_SETUP.md).
 
-## Quick start for SnapRef Moss
-
-Or [let an AI agent do steps 2 and 3](#install-update-or-remove-with-an-ai-agent).
-
-1. Install MOSS-Image in ComfyUI. From [Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image):
-   `moss_image_base_bf16.safetensors` into `models/diffusion_models/`, `qwen3.5_9b_bf16.safetensors` into
-   `models/text_encoders/`, `flux2-vae_small.safetensors` into `models/vae/`. Tested with ComfyUI 0.43.0.
-2. Copy [`comfyui_nodes/snapref_moss/`](comfyui_nodes/snapref_moss) from this repository into
-   `ComfyUI/custom_nodes/` and restart ComfyUI. The folder itself is the node, under any name.
-3. Download [`snapref_moss_v1_pre1.safetensors`](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1/resolve/main/snapref_moss_v1_pre1.safetensors?download=true)
-   (363 MB, or the 188 MB FP8 file) to `ComfyUI/models/snapref_moss/`.
-4. Open [`workflows/snapref_moss.json`](comfyui_nodes/snapref_moss/workflows/snapref_moss.json), drop a picture of
-   your character on the **SnapRef Moss** node, write the scene and queue.
-
-The node guide is in [`comfyui_nodes/snapref_moss/README.md`](comfyui_nodes/snapref_moss/README.md)
-([한국어](comfyui_nodes/snapref_moss/README.ko.md)). The
-[model card](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1) has all figures, the settings and the checks.
-
-## More SnapRef Moss figures
-
-<img src="assets/moss-pre1/same_cafe.jpg" width="100%" alt="Two cafe scenes drawn six times with the same prompt and seed: without a reference, with four single reference pictures, and with three pictures of one character">
-
-<sub>Same prompt and seed in every column of a row; only the reference changes. The left column is MOSS-Image alone.
-With a reference, the character arrives together with the way its picture is drawn.</sub>
-
-<details>
-<summary><strong>One picture in many scenes, several pictures of one character, reference weights</strong></summary>
-
-<img src="assets/moss-pre1/one_picture_scenes.jpg" width="100%" alt="One reference picture and eight outputs in different scenes">
-
-<img src="assets/moss-pre1/multi_reference.jpg" width="100%" alt="A close-up and a full-body picture of one character, used alone and together; two more characters with three pictures each">
-
-<img src="assets/moss-pre1/reference_weights.jpg" width="100%" alt="Two pictures of one character in different outfits; the weights move the result from one outfit to the other">
-
-</details>
-
----
-
-## SnapRef for Anima
-
-<p align="center">
-  <img src="assets/v2s-pre1/hero.jpg" width="100%" alt="SnapRef v2s PRE1">
-</p>
-
-> [!NOTE]
-> **SnapRef v2s PRE1 = SnapRef v2a stable + a new Style mode.** Character & Style and Character give
-> **bit-identical results to v2a**, so updating changes nothing you already make. **Style** is new and is a preview.
-> See [Style mode](#v2s-pre1-style-mode), [the character stays out](#the-character-stays-out) and the
-> [evaluation](#evaluation).
-
-> [!IMPORTANT]
-> **Please support SnapRef!** Developing these models has taken **1,000+ H100 GPU-hours** and **800,000 training images** so far.
-> If SnapRef is useful to you, a ⭐ on [GitHub](https://github.com/ArcAnima/SnapRef), sharing your results or
-> reporting issues helps a lot, and GPU sponsorship is very welcome.
->
-> **[Support SnapRef on Ko-fi](https://ko-fi.com/luis3207)**
-
-<p align="center">
-  <a href="https://huggingface.co/0ppxnhximxr/snapref-v2s"><img src="https://img.shields.io/badge/🤗%20weights-snapref--v2s%20PRE1-ff5a1f" alt="weights v2s PRE1"></a>
-  <a href="https://huggingface.co/0ppxnhximxr/snapref-v2a"><img src="https://img.shields.io/badge/🤗%20weights-snapref--v2a%20stable-ff8a5c" alt="weights v2a stable"></a>
-  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-v2s"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Try%20SnapRef%20v2s-ffcc4d" alt="Try SnapRef v2s on Hugging Face Spaces"></a>
-  <a href="https://civitai.com/models/3028191/snapref"><img src="https://img.shields.io/badge/Civitai-SnapRef-1769ff" alt="Civitai SnapRef"></a>
-  <a href="https://ko-fi.com/luis3207"><img src="https://img.shields.io/badge/Ko--fi-Support_SnapRef-ff5e5b?logo=kofi&amp;logoColor=white" alt="Support SnapRef on Ko-fi"></a>
-  <a href="https://discord.gg/9JfBRpAmPZ"><img src="https://img.shields.io/badge/Discord-Join_SnapRef-5865F2?logo=discord&amp;logoColor=white" alt="Join the SnapRef Discord"></a>
-  <a href="https://huggingface.co/circlestone-labs/Anima"><img src="https://img.shields.io/badge/base-Anima%20v1.0-4b5bd6" alt="base model"></a>
-  <a href="https://github.com/ArcAnima/SnapRef/tree/main/comfyui_nodes/snapref"><img src="https://img.shields.io/badge/ComfyUI-custom%20node-1b1b1f" alt="ComfyUI"></a>
-  <a href="https://github.com/ArcAnima/SnapRef/blob/main/LICENSE"><img src="https://img.shields.io/badge/code-Apache--2.0-2ea44f" alt="code license"></a>
-</p>
-
-<p align="center">
-  <b>Give Anima one picture. Take its character, or only its style.</b><br>
-  Hair, eyes and outfit come from the reference and follow the new pose. The art style comes from the reference too,<br>
-  or, with <code>mode char</code>, from the base model and your prompt.<br>
-  New in v2s: <b>Style</b> takes only the art style of the picture; you write the character in the prompt.<br>
-  New in the node: <b>Mix</b> takes the character from one picture and the art style from another.
-</p>
-
-<p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#v2s-pre1-style-mode">v2s Style mode</a> ·
-  <a href="#mix-a-character-picture-and-a-style-picture">Mix</a> ·
-  <a href="#v2a-stable">v2a stable</a> ·
-  <a href="#evaluation">Evaluation</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#training-it-yourself">Training</a> ·
-  <a href="#roadmap">Roadmap</a> ·
-  <a href="#changelog">Changelog</a>
-</p>
-
----
-
-This repository contains the training, data generation and evaluation code for **SnapRef**, a reference
-adapter for [Anima](https://huggingface.co/circlestone-labs/Anima) base v1.0.
-**[v2s PRE1](https://huggingface.co/0ppxnhximxr/snapref-v2s)** is the newest release: v2a stable plus a new
-Style mode (preview). Its Character & Style and Character modes give bit-identical results to v2a.
-**[v2a stable](https://civitai.com/models/3028191/snapref?modelVersionId=3457619)** remains the stable release;
-[v1a](https://huggingface.co/0ppxnhximxr/snapref-v1a),
-[v1b](https://huggingface.co/0ppxnhximxr/snapref-v1b) and the earlier
-[pre1](https://huggingface.co/0ppxnhximxr/snapref-v2a-pre1) /
-[pre2](https://huggingface.co/0ppxnhximxr/snapref-v2a-pre2) builds remain available for comparison.
-The node in `comfyui_nodes/snapref/` supports these adapter versions.
-
-Download v2s PRE1 from [Hugging Face](https://huggingface.co/0ppxnhximxr/snapref-v2s) or try it in the
-[Space](https://huggingface.co/spaces/0ppxnhximxr/snapref-v2s). SnapRef is also on
-[Civitai](https://civitai.com/models/3028191/snapref), where v2a stable comes together with the
-[node and workflows ZIP](https://civitai.com/api/download/models/3457619?type=Archive&format=Other).
-
-## Highlights
-
-|  |  |
-|---|---|
-| 🖌️ **Style mode** <sup>new in v2s</sup> | Any character, written in the prompt, in the art style of a picture. The picture's character stays out. |
-| 🖼️ **Several style pictures** <sup>new in v2s</sup> | Several pictures by the same artist, each with its own Strength, for a steadier style. |
-| 🧪 **Mix** <sup>new, experimental</sup> | A character picture and a style picture in one generation: every picture has its own mode. |
-| ⚡ **Fast** | The reference is encoded once and its keys/values are cached. Generation is about 15 % slower than plain Anima, and faster than the other Anima reference adapters. |
-| 🎯 **Scene-only prompts** | No character name, appearance or artist tags. The reference carries them. |
-| 🔌 **Drop-in node** | One ComfyUI node patches the model. Works with the bf16 and the FP8 Anima base. |
-| 🎨 **Character reference** | `mode char` takes the character and leaves the reference's art style behind (much stronger in v2a). |
-| 👥 **Two characters** | Stitch two references side by side and prompt `2girls`. |
-| 🧩 **Several references, one character** | `image_2`, `image_3`: e.g. an upper-body shot for the face and a full-body shot for the outfit. |
-| ⚖️ **Reference weights** | `weight_1` … `weight_3`: how much each reference counts, without slowing generation down. |
-
 ## Quick start
 
 Or [let an AI agent do steps 2 and 3](#install-update-or-remove-with-an-ai-agent).
 
 1. Install Anima base v1.0 with its text encoder and VAE in ComfyUI.
 2. Copy [`comfyui_nodes/snapref/`](comfyui_nodes/snapref) from this repository to `ComfyUI/custom_nodes/snapref/`
-   and restart ComfyUI. This is the newest node; it works with every SnapRef version, and **Style mode needs it**.
+   and restart ComfyUI. This is the newest node; it works with every SnapRef version, and **Two characters, Mix and Style mode need it**.
    If SnapRef is already installed, update that copy in place (replace its files, or `git pull` if you cloned this
    repository into `custom_nodes`) and **keep only one SnapRef in `custom_nodes`**: when two copies are installed,
-   the one that loads second is skipped, so an older copy can hide Style mode.
+   the one that loads second is skipped, so an older copy can hide the Two characters check or Style mode.
 3. Put the weights in `ComfyUI/models/loras/`:
 
    | weights | |
    |---|---|
-   | [`snapref_v2s_pre1.safetensors`](https://huggingface.co/0ppxnhximxr/snapref-v2s/resolve/main/snapref_v2s_pre1.safetensors?download=true) | newest: v2a stable + Style mode (preview), 543 MB |
+   | [`snapref_v3.safetensors`](https://huggingface.co/0ppxnhximxr/snapref-v3/resolve/main/snapref_v3.safetensors?download=true) | newest, stable: Two characters, Character & Style, Character, Style and Mix in one file, 764 MB |
+   | [`snapref_v3_fp8.safetensors`](https://huggingface.co/0ppxnhximxr/snapref-v3/resolve/main/snapref_v3_fp8.safetensors?download=true) | optional FP8 storage variant of v3, about 392 MB (about 49% smaller); the node restores it to BF16 for inference. Results can differ slightly from the BF16 file |
+   | [`snapref_v2s_pre1.safetensors`](https://huggingface.co/0ppxnhximxr/snapref-v2s/resolve/main/snapref_v2s_pre1.safetensors?download=true) | v2a stable + Style mode (preview), 543 MB |
    | [`snapref_v2s_pre1_fp8.safetensors`](https://huggingface.co/0ppxnhximxr/snapref-v2s/resolve/main/snapref_v2s_pre1_fp8.safetensors?download=true) | optional FP8 storage variant of v2s PRE1, about 278 MB (about 49% smaller); the node restores it to BF16 for inference. Character & Style and Character results are identical to the v2a FP8 file; Style results can differ slightly from the BF16 file |
    | [`snapref_v2a.safetensors`](https://civitai.com/models/3028191/snapref?modelVersionId=3457619) | stable; public download on Civitai |
    | [`snapref_v1a.safetensors`](https://huggingface.co/0ppxnhximxr/snapref-v1a) | previous stable release; public download |
@@ -207,16 +129,26 @@ Or [let an AI agent do steps 2 and 3](#install-update-or-remove-with-an-ai-agent
    v1a, v1b, v2a stable ([on Hugging Face](https://huggingface.co/0ppxnhximxr/snapref-v2a)) and the preview builds
    also have FP8 variants; the v2a file linked above is bf16. FP8 files store the LoRA matrices as E4M3FN with
    per-row scales; results can differ slightly from the bf16 file.
-4. Open one of the [ten v2s workflows](https://huggingface.co/0ppxnhximxr/snapref-v2s/tree/main/workflows):
-   `snapref_v2s_style.json` for Style mode, `snapref_v2s_simple.json` for the character modes,
-   `snapref_v2s_mix.json` for [Mix](#mix-a-character-picture-and-a-style-picture). Choose your
-   picture in the **SnapRef** node and queue. The [v2a node and workflows ZIP](https://civitai.com/api/download/models/3457619?type=Archive&format=Other)
-   includes six workflows configured for `snapref_v2a.safetensors`; for Style mode, use the node from this repository.
+4. Open one of the [eleven v3 workflows](https://huggingface.co/0ppxnhximxr/snapref-v3/tree/main/workflows):
+   `snapref_v3_two_characters.json` for two characters, `snapref_v3_simple.json` for one character,
+   `snapref_v3_style.json` for Style mode, `snapref_v3_mix.json` for [Mix](#mix-a-character-picture-and-a-style-picture).
+   Choose your pictures in the **SnapRef** node and queue. The
+   [ten v2s workflows](https://huggingface.co/0ppxnhximxr/snapref-v2s/tree/main/workflows) and the
+   [v2a node and workflows ZIP](https://civitai.com/api/download/models/3457619?type=Archive&format=Other) are
+   configured for the older files; for Two characters, Mix and Style mode, use the node from this repository.
 
 In Character & Style and Character, write only the scene:
 
 ```text
 masterpiece, best quality, score_7, safe, 1girl, solo, full body, sitting, crossed legs, bench, street, night
+```
+
+With **Two characters** on, write the scene and keep the people tag. With only one picture, add the other
+character's tags after the people tag:
+
+```text
+masterpiece, best quality, score_7, safe, 2girls, cowboy shot, walking, side-by-side, looking at another, smile,
+snowing, winter, street, lamppost, evening, twilight, warm lighting, depth of field
 ```
 
 In Style mode, write the character and the scene, as you would without a reference:
@@ -233,26 +165,31 @@ holding tray, cafe interior, smile, cowboy shot
 
 | node | for | inputs |
 |---|---|---|
-| **SnapRef** | everyone | up to eight pictures picked inside the node (click or drop), Mode (*Character & Style* / *Character* / *Style* / *Mix*), Strength per picture, Fidelity |
+| **SnapRef** | everyone | up to eight pictures picked inside the node (click or drop), Mode (*Character & Style* / *Character* / *Style* / *Mix*), the **Two characters** check, Strength per picture, Fidelity |
 | **SnapRef (Advanced)** | full control | every setting (below and in the [v1a model card](https://huggingface.co/0ppxnhximxr/snapref-v1a#settings)); saved workflows open on it unchanged |
-| **SnapRef (Mix)** <sup>new</sup> | Mix with pictures from other nodes | `character` and `style` image sockets, a Strength for each side, Fidelity; see [Mix](#mix-a-character-picture-and-a-style-picture) |
+| **SnapRef (Mix)** | Mix with pictures from other nodes | `character` and `style` image sockets, a Strength for each side, Fidelity, `two_characters`; see [Mix](#mix-a-character-picture-and-a-style-picture) |
 
-**Three modes.**
+**Four modes and one check.**
 
 | SnapRef | SnapRef (Advanced) | from the pictures | in the prompt |
 |---|---|---|---|
 | Character & Style | `cs` | the character and its art style | only the scene |
 | Character | `char` | only the character | the scene; add artist or style tags for the style |
-| **Style** <sup>v2s</sup> | `style` | only the art style; the character stays out | the character and the scene |
+| **Style** <sup>v2s, v3</sup> | `style` | only the art style; the character stays out | the character and the scene |
+| **Mix** <sup>v2s, v3</sup> | use SnapRef (Mix) | each picture has its own role: C&S, Char or Style | the scene; the character too, when no picture gives one |
+| **+ Two characters** <sup>v3</sup> | `two_characters` | every character picture is a different character, two at most | the scene with a people tag such as `2girls` |
 
-Style needs an adapter with a style branch, such as `snapref_v2s_pre1.safetensors`. With v2a or older files the Style
-button is dimmed; a workflow saved in Style mode keeps that setting and shows a warning until you select a v2s
-file. These three modes use one mode for every picture in the node. To use a character picture and a style picture in
-the same generation, choose [**Mix**](#mix-a-character-picture-and-a-style-picture).
+Style needs an adapter with a style branch: `snapref_v3.safetensors` or `snapref_v2s_pre1.safetensors`. With
+v2a or older files the Style button is dimmed; a workflow saved in Style mode keeps that setting and shows a warning
+until you select such a file. **Two characters** needs an adapter with a two-character branch,
+`snapref_v3.safetensors`; with other files, and in Style mode, the check is dimmed.
+Character & Style, Character and Style use one mode for every picture in the node. To use a character picture and
+a style picture in the same generation, choose [**Mix**](#mix-a-character-picture-and-a-style-picture).
 
 After filling two pictures, click the square **+** button to the right of **Character** to add another
 reference slot (up to eight pictures of the same character, or in Style mode by the same artist). Each picture
 has its own Strength; Fidelity applies to all references. Existing one- and two-picture workflows remain compatible.
+With **Two characters** on, the pictures are different characters and the node reads two of them at most.
 
 On the simple node, **Strength** is how much a picture counts (1 = as trained, 0 = off, 2 = twice) and
 **Fidelity** trades detail for prompt freedom (1 = every detail of the picture; lower also lets the negative
@@ -276,6 +213,9 @@ The new inputs sit at the end of the node, so saved v1 workflows open unchanged.
 For v2s, `mode` gains `style`. In `style`, keep `strength` at `0.0` and `ref_caption` empty; `image_2` and
 `image_3` can be more pictures by the same artist.
 
+For v3, `two_characters` (off by default) is the last input. On, `image` and `image_2` are two different
+characters: keep `multi_layout` at `separate` and `ref_caption` empty; a third picture is an error.
+
 ## Anima-2.9B block routing
 
 Both SnapRef nodes automatically recognize a 28-block adapter on Anima-2.9B's known
@@ -291,51 +231,83 @@ finetunes, since the adapters were trained on Anima base v1.0. CPU hook, referen
 and model-reload regressions can be run with `python -m unittest discover -s tests -v`
 (PyTorch and safetensors required, no ComfyUI or checkpoints).
 
-## v2s PRE1: Style mode
+## v3: Two characters
 
-**Style** takes only the art style of the pictures: line weight, color palette, lighting and shading. The character
-comes from your prompt. The figures use **CFG 4.5 · Euler / simple · 28 steps · Fidelity 1.0** on Anima base v1.0.
+Put one picture of each character into the **SnapRef** node and tick **Two characters**. The prompt names only the
+scene: no hair, eye or outfit tags, no masks and no regions. The figures use
+**CFG 4.5 · Euler / simple · 28 steps · Strength 1.0 · Fidelity 1.0** on Anima base v1.0.
 
-<img src="assets/v2s-pre1/banner.jpg" width="100%" alt="Five Style-mode outputs, each with the style picture it was given underneath">
+<img src="assets/v3/two_characters.jpg" width="100%" alt="Two reference pictures, a girl in a grey hoodie and a girl in an orange hoodie, and the output: both walking down a snowy street at dusk. Below, three other pairs in other scenes with their reference pictures in the corner">
 
-<sub>Each output is a different character written in the prompt (a maid, a boy with glasses, a reader in the park)
-drawn in the art style of the picture under it. The last one uses five pictures by the same artist.</sub>
-
-### One prompt, different style pictures
-
-Keep the prompt and the seed, change only the style picture.
-
-<img src="assets/v2s-pre1/style_gallery.jpg" width="100%" alt="The same maid and the same boy drawn without a style picture and with four different style pictures, same seed in each row">
-
-<sub>Same prompt and seed in every column of a row. The left column uses no style picture. Some pictures change
-the palette and lighting more than the construction of the face; see <a href="#known-limitations">Known limitations</a>.</sub>
-
-### The character stays out
-
-The same picture behaves differently in the two modes. **Character & Style** draws the character in the picture.
-**Style** draws the character in your prompt, in the picture's style; the fox ears, the hat and the outfits of the
-pictures do not carry over.
-
-<img src="assets/v2s-pre1/style_vs_character.jpg" width="100%" alt="One picture used in Character & Style mode (the pictured character in a cafe) and in Style mode (a different prompted character in the same style)">
-
-<sub>Same picture, same scene and same seed in each row. The Character & Style prompt describes only the scene;
-the Style prompt adds the character (a silver-haired maid, a boy with glasses).</sub>
-
-### Several style pictures
-
-Give several pictures by the same artist. What the pictures share is the art style, so several of them can
-reinforce it. Below, five pictures of **two different characters** by one artist, each with its own Strength.
-
-<img src="assets/v2s-pre1/multi_style.jpg" width="100%" alt="Five style pictures at the top; three scenes drawn with no style picture, one style picture and all five">
-
-<sub>Same prompt and seed in each row. One picture already changes the rendering; five pictures can make it steadier
-and closer to the set, more visibly in some scenes (bottom row) than in others. Several style pictures were not
-part of training and are not in the evaluation below.</sub>
+<sub>Character & Style with Two characters on. The large picture is shown at 100 % and cut at the bottom; the full
+prompt is printed under it. The three pictures below use other pairs with the same settings.</sub>
 
 > [!TIP]
-> **Style mode in three steps.** Choose **Style**, put one or more pictures in the art style you want into the
-> picture slots, and write the character and the scene in the prompt. Keep Strength at `1.0` to start; lower a
-> picture's Strength (for example `0.35`) when it pulls too much of its own look into the result.
+> **Two characters in three steps.** Put a picture of each character in the first two slots, tick
+> **Two characters**, and write the scene with a people tag (`2girls`, `2boys`, `1girl, 1boy`).
+> With only one picture, add the other character's tags after the people tag, then the scene.
+
+The check works in **Character & Style**, which is what it was trained in, and in **Character** and **Mix**.
+In **Style** it is dimmed, because Style takes no character from the pictures. It reads two characters at most, and
+which of the two stands on the left is not something the node can set. It needs an adapter with a two-character
+branch: `snapref_v3.safetensors`.
+
+### v2 and v3 on the same inputs
+
+The same two pictures, the same prompt and seeds 1 to 12, with nothing left out. v2 was never trained on two
+characters and reads two pictures as two views of one character, so it blends them.
+
+<img src="assets/v3/v2_vs_v3.jpg" width="100%" alt="Twelve seeds of the same sunflower-field prompt with the same two reference pictures: the v2 rows mostly show two red-haired girls who both have rabbit ears, the v3 rows show the red-haired character and the white-haired rabbit-eared character">
+
+<sub>Top: v2 (the v2s PRE1 file); in most cells both figures have the red hair of one picture and the rabbit ears
+of the other. Bottom: v3 with Two characters on. Every cell is the same-size cut around the two people. On 200 test pairs, v2 drew both characters with the right heads in 51 and v3 in 184
+(see <a href="#evaluation">Evaluation</a>). The count is about heads: in 8 of the 12 v3 cells the white-haired
+character's outfit is partly or wholly wrong.</sub>
+
+### Two characters and an art style
+
+[**Mix**](#mix-a-character-picture-and-a-style-picture) gives every picture its own role, so two pictures can give
+the characters and a third the art style. Set the two character pictures to **Char**, the third to **Style**, and
+tick **Two characters**.
+
+<img src="assets/v3/mix_two_characters.jpg" width="100%" alt="Two character pictures and three style pictures. Top row: the two characters in a sunflower field with no style picture and with each of the three style pictures. Bottom row: the same with the box unticked, where the two figures blend into one character">
+
+<sub>Same prompt and seed in every cell. Top row: no style picture, then three different style pictures.
+Bottom row: the same pictures with the box unticked, shown as they came. The two numbers were measured with one
+style picture and an earlier checkpoint of the two-character branch (10,000 steps; the released file has 15,000).
+This combination was never trained.</sub>
+
+### One file, four modes
+
+One scene and one seed, used six ways. Picture A shows a character; picture B is a picture in another art style.
+
+<img src="assets/v3/mode_map.jpg" width="100%" alt="A two by three table of one cherry-blossom canal scene: prompt only, Style with picture A, Style with picture B, Character with picture A, Character and Style with picture A, and Mix with A as the character and B as the style">
+
+<sub>Top row: the character is written in the prompt (no SnapRef, Style with A, Style with B). Bottom row: the
+character comes from picture A (Character, Character & Style, Mix with B as the style picture). All six cells show
+the same cut of the picture.</sub>
+
+### More v3 figures
+
+<details>
+<summary><strong>Style mode with five style pictures, one picture in nine scenes</strong></summary>
+
+<img src="assets/v3/style_looks.jpg" width="100%" alt="Two prompted scenes, a girl in a library and a girl in a yellow raincoat among hydrangeas, each drawn without SnapRef and with five different style pictures; a row of face crops at 100 percent under the first scene">
+
+<sub>Style mode. One style picture per column; the left column is Anima without SnapRef. Same prompt and seed in
+each row. Some pictures change the palette and the lighting more than the way the face is drawn, and a strong color
+in a style picture can carry over (the red light of S4).</sub>
+
+<img src="assets/v3/one_picture_many_worlds.jpg" width="100%" alt="One reference picture of a blonde fox-eared character in a dark coat and nine outputs in different places; below, three pairs of 100 percent crops comparing ears and face, collar and tassels, and an orb with rings in the reference and in a result">
+
+<sub>Character & Style, one reference picture, nine prompts that name only the scene. The bottom row sets a 100 %
+crop of the reference next to the same detail in a result. Very small parts are simplified (the gold clasp next to
+the orb).</sub>
+
+</details>
+
+The [model card](https://huggingface.co/0ppxnhximxr/snapref-v3) has two more figures (twenty reference pictures in
+twenty scenes; several pictures of one character with a Strength for each), the settings and the full evaluation.
 
 ## Mix: a character picture and a style picture
 
@@ -346,7 +318,8 @@ part of training and are not in the evaluation below.</sub>
 > all of them the same way.
 
 **Mix** gives every picture its own mode, so the character can come from one picture and the art style from
-another. It needs an adapter with a style branch, such as `snapref_v2s_pre1.safetensors`.
+another. It needs an adapter with a style branch, such as `snapref_v3.safetensors` or
+`snapref_v2s_pre1.safetensors`.
 
 **In the SnapRef node,** choose **Mix**. Every card gets a small switch:
 
@@ -363,11 +336,12 @@ the color of that mode, and the Prompt line under Fidelity says what to write fo
 
 | SnapRef (Mix) input | default | |
 |---|---|---|
-| `character`, `character_2` | | pictures of the **same** character |
+| `character`, `character_2` | | pictures of the **same** character; with `two_characters` on, one picture of each of two characters |
 | `style`, `style_2` | | pictures in the art style you want |
 | `character_mode` | Character | *Character*: only the character. *Character & Style*: the character with its picture's own look |
 | `character_strength`, `style_strength` | 1.0 | how much each side counts, linear (1 = as trained, 0 = left out) |
 | `fidelity` | 1.0 | as on SnapRef: lower follows the prompt more freely |
+| `two_characters` | off | v3: `character` and `character_2` are two different characters |
 
 Either side can be left unconnected. An IMAGE batch counts every picture in it; a node reads eight pictures at most.
 The character sockets and the style sockets carry the colors of the two modes, and a line under the inputs shows
@@ -386,12 +360,71 @@ With style pictures alone, write the character as well, as in Style mode.
 > the character picture's own look, so the character stays closer to its picture and takes less from the style
 > pictures. Start with Char and switch to C&S when the character drifts.
 
+**Two characters in Mix** <sup>v3</sup>. Tick **Two characters** and give two character pictures next to the
+style pictures: one picture per character, both with the **Char** role. See
+[Two characters and an art style](#two-characters-and-an-art-style). Without the check, character pictures in Mix are
+views of one character.
+
 How Mix reads the pictures: a style picture is read from 10/28 of the model's depth on. In a small test (three
 character and style pairs, two scenes, one seed) its style arrived through those blocks, and reading it in the earlier
 blocks as well added almost nothing. The whole CFG batch runs in one model forward. Character & Style, Character
 and Style are computed exactly as before.
 
-## v2a stable
+## Earlier releases
+
+Figures made with the older adapters. Their files remain available and keep working in the current node.
+
+<details>
+<summary><strong>v2s PRE1: Style mode (one prompt with different style pictures, the character stays out, several style pictures)</strong></summary>
+
+**Style** takes only the art style of the pictures: line weight, color palette, lighting and shading. The character
+comes from your prompt. The figures use **CFG 4.5 · Euler / simple · 28 steps · Fidelity 1.0** on Anima base v1.0.
+
+<img src="assets/v2s-pre1/banner.jpg" width="100%" alt="Five Style-mode outputs, each with the style picture it was given underneath">
+
+<sub>Each output is a different character written in the prompt (a maid, a boy with glasses, a reader in the park)
+drawn in the art style of the picture under it. The last one uses five pictures by the same artist.</sub>
+
+**One prompt, different style pictures**
+
+Keep the prompt and the seed, change only the style picture.
+
+<img src="assets/v2s-pre1/style_gallery.jpg" width="100%" alt="The same maid and the same boy drawn without a style picture and with four different style pictures, same seed in each row">
+
+<sub>Same prompt and seed in every column of a row. The left column uses no style picture. Some pictures change
+the palette and lighting more than the construction of the face; see <a href="#known-limitations">Known limitations</a>.</sub>
+
+**The character stays out**
+
+The same picture behaves differently in the two modes. **Character & Style** draws the character in the picture.
+**Style** draws the character in your prompt, in the picture's style; the fox ears, the hat and the outfits of the
+pictures do not carry over.
+
+<img src="assets/v2s-pre1/style_vs_character.jpg" width="100%" alt="One picture used in Character & Style mode (the pictured character in a cafe) and in Style mode (a different prompted character in the same style)">
+
+<sub>Same picture, same scene and same seed in each row. The Character & Style prompt describes only the scene;
+the Style prompt adds the character (a silver-haired maid, a boy with glasses).</sub>
+
+**Several style pictures**
+
+Give several pictures by the same artist. What the pictures share is the art style, so several of them can
+reinforce it. Below, five pictures of **two different characters** by one artist, each with its own Strength.
+
+<img src="assets/v2s-pre1/multi_style.jpg" width="100%" alt="Five style pictures at the top; three scenes drawn with no style picture, one style picture and all five">
+
+<sub>Same prompt and seed in each row. One picture already changes the rendering; five pictures can make it steadier
+and closer to the set, more visibly in some scenes (bottom row) than in others. Several style pictures were not
+part of training and are not in the evaluation below.</sub>
+
+> [!TIP]
+> **Style mode in three steps.** Choose **Style**, put one or more pictures in the art style you want into the
+> picture slots, and write the character and the scene in the prompt. Keep Strength at `1.0` to start; lower a
+> picture's Strength (for example `0.35`) when it pulls too much of its own look into the result.
+
+</details>
+
+<details>
+<summary><strong>v2a stable (character scenes, character styles, multi-reference, reference weights)</strong></summary>
 
 Character, style and multi-reference examples generated with the stable adapter on Anima base v1.0.
 Character & Style and Character in v2s PRE1 are bit-identical to v2a stable, so these examples are also what
@@ -402,7 +435,7 @@ v2s draws in those modes.
 <sub>Four references, three scene prompts. Orange outlines mark the inputs. The prompts describe the scene,
 pose and lighting without character names or appearance tags.</sub>
 
-### Character styles
+**Character styles**
 
 Keep the reference, change the style prompt. These examples use `char` mode with watercolor, 1990s anime
 and flat-color treatments; the scene and seed stay the same within each row.
@@ -412,7 +445,7 @@ and flat-color treatments; the scene and seed stay the same within each row.
 <sub>The reference supplies the character, while the style prompt changes the rendering. Fine details
 such as eyewear and collars can still vary.</sub>
 
-### Multi-reference
+**Multi-reference**
 
 Use **two pictures of the same character**: one with a clear face and another showing the full outfit.
 In `separate` layout, the references are encoded individually and used together during generation.
@@ -422,7 +455,7 @@ In `separate` layout, the references are encoded individually and used together 
 <sub>One reference versus two, with the same prompt and seed in each row. The second-reference weight is
 **1.0 for Persica** and **0.4 for Mia**. These are selected examples, not an aggregate improvement score.</sub>
 
-### The same pair, another scene
+**The same pair, another scene**
 
 The same two pictures can guide a walking pose outdoors or a seated portrait in a study.
 Keep `solo` in the prompt when you want one character.
@@ -432,7 +465,7 @@ Keep `solo` in the prompt when you want one character.
 <sub>Both references contribute to every output. These scenes use independently selected seeds;
 the controlled one-versus-two comparison is the figure above.</sub>
 
-### Reference weights
+**Reference weights**
 
 Start with both weights at `1.0`. If a second picture changes the look too much, try lowering its weight.
 `0.4` gives it a smaller contribution; `0` skips it. Per-reference weights apply in `separate` layout.
@@ -442,15 +475,15 @@ Start with both weights at `1.0`. If a second picture changes the look too much,
 <sub>Each row keeps the prompt and seed fixed. The first-reference weight remains 1.0.
 Higher weight is not a guarantee of a better result.</sub>
 
-### More scenes
+**More scenes**
 
-### Persica, from a single reference
+**Persica, from a single reference**
 
 A museum atrium, a railway platform and a garden bench: different framing and lighting from one input.
 
 <img src="assets/v2a-stable/persica_scenes.jpg" width="100%" alt="Persica reference and selected museum, railway-platform and garden outputs">
 
-### After the rain
+**After the rain**
 
 Three independent characters under the same scene prompt. Cool platform lighting and warm reflections
 give the reference designs a different atmosphere.
@@ -460,7 +493,41 @@ give the reference designs a different atmosphere.
 <sub>Selected examples generated with SnapRef v2a.
 The examples are curated separately from the fixed evaluation.</sub>
 
+</details>
+
 ## Evaluation
+
+These are our own automatic checks on fixed sets, not benchmarks, and nothing here was measured against other tools.
+
+### Two characters (v3)
+
+200 test pairs whose two-character pictures were kept out of training; one picture per character, a scene prompt
+without appearance tags, one seed. v2 is the v2a / v2s Character & Style reading of the same two pictures.
+"Held-out pictures" are the generated two-character pictures of those pairs, scored the same way, to show what the
+check gives on pictures that are known to hold both characters.
+
+| | v2 | Held-out pictures | **v3** |
+|---|---:|---:|---:|
+| Two people drawn | 0.83 | 0.97 | **0.96** |
+| Each head matches its own picture, of those (CCIP) ↑ | 0.30 [0.24, 0.37] | 0.88 [0.83, 0.92] | **0.94** [0.90, 0.97] |
+| Both of the above, pairs of 200 | 51 | | **184** |
+| Own head attributes kept ↑ | 0.56 | 0.70 | **0.78** |
+| The other character's head attributes ↓ | 0.40 | 0.14 | **0.08** |
+| Own outfit kept ↑ | 0.42 | 0.54 | **0.64** |
+| The other character's outfit ↓ | 0.39 | 0.27 | **0.23** |
+
+Heads separate much more reliably than outfits: about a quarter of the other character's outfit tags still show up.
+
+The same check through the ComfyUI node, with an earlier checkpoint of the branch (10,000 steps; the released file
+has 15,000):
+
+| Node setting, Two characters on | Pairs with both heads right |
+|---|---:|
+| Character & Style | 185 of 200 |
+| Character | 187 of 200 |
+| Mix, two character pictures and one style picture | 93 of 100 |
+| The same Mix with the box unticked | 30 of 100 |
+| One picture, the other character described in the prompt | 90 of 100 |
 
 ### Style mode (v2s PRE1)
 
@@ -528,6 +595,15 @@ flowchart LR
 - **Style branch (v2s).** v2s keeps the v2a weights frozen and adds a small style-only branch to the reference
   branch, active only in Style mode, so the reference is summarized as "how it is drawn" rather than "who it is".
   The target branch is unchanged. In Character & Style and Character the branch is off and the computation is v2a's.
+- **v3.** A new main adapter of the same shape (reference LoRA rank 128, target LoRA rank 64), trained from
+  scratch for 100,000 steps on one-character pairs and then frozen. Its style branch follows the v2s design
+  (25,000 steps). Both improve on v2.
+- **Two-character branch (v3).** A second branch, on the reference side and on the target side's attention, that
+  runs only with Two characters on (15,000 steps, main adapter frozen). The two pictures are still encoded one at a
+  time and their K/V concatenated; the branch was trained on scenes with two characters, with a solo picture of each
+  as the references in random order. Nothing else separates the two: no regions, no masks. In a third of the pairs
+  only one picture was given and the prompt described the other character. A branch that is off takes no part
+  in the computation.
 - **Training data.** v1a: 58,300 images generated with Anima itself (`scenes3x4`): 2,367 characters, each drawn in
   several scenes and poses in one artist style. The training prompt leaves out what the reference supplies.
   The earlier v2a-pre1 / pre2 run continued from v1a with 231,724 Danbooru illustrations as 80 % of the pairs.
@@ -536,6 +612,10 @@ flowchart LR
   another picture by the same artist, of a **different character**, as the target, with that character written in
   the prompt and no artist tag. Copying the reference's character makes such a pair harder to match, while its
   line work and coloring help, so the branch learned to keep the style and leave the character out.
+  v3: a pool of about 700,000 pictures generated with Anima (434,281 new ones and the 274,094 of the v2a and
+  v2s sets, without the groups held out for evaluation). Its style branch used same-artist, different-character
+  pairs from 552,704 pictures by 9,287 artists. Its two-character branch used 46,255 two-character pictures: the
+  ones, out of 86,828 generated, in which an automatic check found both characters drawn as themselves.
 
 ## Training it yourself
 
@@ -567,7 +647,9 @@ python train/train_asym.py --prep v2_mix_prep --config configs/train_v2a.json --
 | `comfyui_nodes/anima_ref_datagen_nodes/` | batched generation nodes used to render the training data |
 | `deploy/` | GPU box setup, data generation launcher, training pipeline, FP8 conversion |
 
-Data generation and training of v1a alone took about 120 H100 GPU-hours.
+Data generation and training of v1a alone took about 120 H100 GPU-hours. Training v3 (main adapter and
+both branches) took about 50 hours on four RTX PRO 6000 GPUs; its training and data code is not in this
+repository yet.
 
 ## Roadmap
 
@@ -580,12 +662,17 @@ Data generation and training of v1a alone took about 120 H100 GPU-hours.
   The character-mode evaluation above compares v1a and v2a.
 - [x] **v2s PRE1**: Style mode (preview) on top of v2a stable, with several style pictures and a Strength for each.
   Released as [snapref-v2s](https://huggingface.co/0ppxnhximxr/snapref-v2s).
+- [x] **v3**: a new adapter trained from scratch on about 700,000 generated pictures, with a two-character
+  branch and a style branch in one file. Stable release: [snapref-v3](https://huggingface.co/0ppxnhximxr/snapref-v3).
 - [ ] Multi-reference training (2–3 references → another pose).
 
 ## Compatibility and troubleshooting
 
+- **Two characters check dimmed or missing.** Dimmed: the selected adapter has no two-character branch (v2s and
+  older files), or the mode is Style; select `snapref_v3.safetensors`. Missing: an older SnapRef node is
+  loaded; update it as in the next point.
 - **Style or Mix button dimmed or missing.** Dimmed: the selected adapter has no Style mode (v2a and older files),
-  which Style and Mix need; select `snapref_v2s_pre1.safetensors` or its FP8 file. Missing: an older SnapRef node is loaded. Update it in place and keep only
+  which Style and Mix need; select `snapref_v3.safetensors` or a v2s PRE1 file. Missing: an older SnapRef node is loaded. Update it in place and keep only
   one SnapRef in `custom_nodes`; the copy that loads second is skipped with a warning in the ComfyUI log.
 - **Black image with an fp16 model or `--fast`.** Fixed in the node update of 2026-10-31. Anima overflows in
   fp16. ComfyUI runs the model in fp16 when the checkpoint is stored in fp16 (many merges), with `--fp16-unet`,
@@ -608,6 +695,25 @@ Data generation and training of v1a alone took about 120 H100 GPU-hours.
 
 ## Known limitations
 
+Two characters (v3):
+
+- **Outfits can move between the two characters.** A jacket, a skirt or a color of one character can show up on
+  the other, or the two can swap outfits. Hair, faces and ears are far more stable. Draw a few seeds and pick.
+- Two characters at most, one picture each. With the check on, several pictures of one character were never
+  trained, and a third character picture is an error. A single picture that already shows both characters was not
+  trained either.
+- The order of the pictures does not decide who stands on the left.
+- Two pictures in very different art styles were not part of training: every training pair came from one artist.
+- Character and Mix with Two characters on were never trained. They are open because they passed the check in the
+  [evaluation](#evaluation), which used one style picture.
+- The one-character modes of v3 were trained again, so the same seed gives a different picture than v2a or
+  v2s. Use the v2s file only when you need to reproduce an older picture exactly.
+- A white border can appear with a short prompt and a reference on a white background. A longer scene description
+  avoided it in our runs.
+- Style: some pictures change the palette and lighting more than the drawing of the face, and a picture's coloring
+  can carry over.
+- The Forge Neo extension has not been updated or tested for v3.
+
 Style mode (v2s PRE1):
 
 - **Style is a preview.** Some pictures change the palette, lighting and line quality more than the way faces are drawn.
@@ -625,7 +731,7 @@ Mix (experimental):
 - The combination of a character picture and a style picture was never trained and is not in the evaluation.
 - Parts of a style picture's character (an accessory, a piece of clothing) can show up on your character, more so
   when the character picture is read weakly (low Strength or Fidelity).
-- Character pictures in Mix are views of one character. Two different characters are not supported in Mix.
+- Without the Two characters check (v3), character pictures in Mix are views of one character.
 
 Character modes (v2a, unchanged in v2s):
 
@@ -636,6 +742,24 @@ Character modes (v2a, unchanged in v2s):
 - v2a `mode char`: a few outfit details of the reference can change (a patterned item drawn plain, a hat left out).
 
 ## Changelog
+
+### v3
+
+- **Two characters.** A new check on SnapRef, and a `two_characters` input at the end of SnapRef (Advanced) and
+  SnapRef (Mix): every character picture is a different character, two at most. It works in Character & Style,
+  Character and Mix. Saved workflows open as before.
+- **One file for every mode.** Character & Style, Character, Style, Mix and the two-character branch are in
+  `snapref_v3.safetensors`.
+- **Trained from scratch** on about 700,000 generated pictures, with better one-character and Style results than
+  v2. They are no longer bit-identical to v2a.
+- **ComfyUI node:** the check with its card labels and prompt hint in the picture panel, and a fix for adapters
+  with a target-side branch in Mix. v2s, v2a and older adapter files keep working.
+- **Eleven workflows** on the [model card](https://huggingface.co/0ppxnhximxr/snapref-v3/tree/main/workflows): two
+  new ones for two characters, and the stitched two-characters workflow is gone.
+- **Weight file:** `snapref_v3.safetensors`, 763,737,160 bytes (about 764 MB, about 220 MB more than v2s for
+  the two-character branch), SHA-256 `bb386052eb97e8339c26711c05d297fbd5e7e555dedf29ab2f01542b62bbc655`.
+  Optional FP8 file: `snapref_v3_fp8.safetensors`, 391,988,064 bytes (about 392 MB),
+  SHA-256 `453284ed07ca4ffc3e7f51ab1f141d8f08c8cd5e4341fdc74f65a292c209bec8`.
 
 ### Node update, 2026-12-02: Mix
 
@@ -669,6 +793,91 @@ Character modes (v2a, unchanged in v2s):
 
 Character reference, several views of one character and per-reference weights. See the
 [v2a model card](https://huggingface.co/0ppxnhximxr/snapref-v2a).
+
+---
+
+## SnapRef Moss
+
+<p align="center">
+  <img src="assets/moss-pre1/hero.jpg" width="100%" alt="SnapRef Moss PRE1, reference adapter for MOSS-Image">
+</p>
+
+> [!NOTE]
+> **SnapRef Moss PRE1 is the first SnapRef for [MOSS-Image](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base).**
+> Give it one to four pictures of a character and write only the scene: no LoRA training, no caption for the picture.
+> It is a preview with a single mode: the character comes together with the look of its picture.
+> SnapRef Moss is a separate adapter with its own node in [`comfyui_nodes/snapref_moss/`](comfyui_nodes/snapref_moss)
+> and Apache-2.0 weights. **SnapRef for Anima** (v3, v2s PRE1, v2a stable) is the first part of this page;
+> the two are not interchangeable.
+
+<p align="center">
+  <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1"><img src="https://img.shields.io/badge/🤗%20weights-SnapRef%20Moss%20PRE1-9db84a" alt="weights SnapRef Moss PRE1"></a>
+  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-moss"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Space-Try%20SnapRef%20Moss-ffcc4d" alt="Try SnapRef Moss on Hugging Face Spaces"></a>
+  <a href="https://civitai.com/models/3028191/snapref?modelVersionId=3497592"><img src="https://img.shields.io/badge/Civitai-SnapRef%20Moss-1769ff" alt="Civitai SnapRef Moss"></a>
+  <a href="https://ko-fi.com/luis3207"><img src="https://img.shields.io/badge/Ko--fi-Support_SnapRef-ff5e5b?logo=kofi&amp;logoColor=white" alt="Support SnapRef on Ko-fi"></a>
+  <a href="https://discord.gg/9JfBRpAmPZ"><img src="https://img.shields.io/badge/Discord-Join_SnapRef-5865F2?logo=discord&amp;logoColor=white" alt="Join the SnapRef Discord"></a>
+  <a href="https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base"><img src="https://img.shields.io/badge/base-MOSS--Image%20Base-4b5bd6" alt="base model"></a>
+  <a href="comfyui_nodes/snapref_moss"><img src="https://img.shields.io/badge/ComfyUI-custom%20node-1b1b1f" alt="ComfyUI"></a>
+  <a href="https://github.com/ArcAnima/SnapRef/blob/main/LICENSE"><img src="https://img.shields.io/badge/code-Apache--2.0-2ea44f" alt="code license"></a>
+</p>
+
+<p align="center">
+  <b>One reference image. Any pose, any scene.</b><br>
+  Drop a picture of your character on the node and write the scene.<br>
+  Add more pictures of the same character when one view does not show enough.
+</p>
+
+<p align="center">
+  <a href="#quick-start-for-snapref-moss">Quick start</a> ·
+  <a href="#install-update-or-remove-with-an-ai-agent">Install with an agent</a> ·
+  <a href="comfyui_nodes/snapref_moss/README.md">Node guide</a> ·
+  <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1">Model card</a> ·
+  <a href="https://huggingface.co/spaces/0ppxnhximxr/snapref-moss">Try the demo</a> ·
+  <a href="#more-snapref-moss-figures">More figures</a>
+</p>
+
+<img src="assets/moss-pre1/gallery_wall.jpg" width="100%" alt="A gallery of seventeen SnapRef Moss outputs, each made from reference pictures of its character and a scene prompt">
+
+<sub>Each picture was made from reference pictures of its character and a prompt that names only the scene.
+The girl in the hat appears nine times, always from the same single reference picture.</sub>
+
+## Quick start for SnapRef Moss
+
+Or [let an AI agent do steps 2 and 3](#install-update-or-remove-with-an-ai-agent).
+
+1. Install MOSS-Image in ComfyUI. From [Comfy-Org/MOSS-Image](https://huggingface.co/Comfy-Org/MOSS-Image):
+   `moss_image_base_bf16.safetensors` into `models/diffusion_models/`, `qwen3.5_9b_bf16.safetensors` into
+   `models/text_encoders/`, `flux2-vae_small.safetensors` into `models/vae/`. Tested with ComfyUI 0.43.0.
+2. Copy [`comfyui_nodes/snapref_moss/`](comfyui_nodes/snapref_moss) from this repository into
+   `ComfyUI/custom_nodes/` and restart ComfyUI. The folder itself is the node, under any name.
+3. Download [`snapref_moss_v1_pre1.safetensors`](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1/resolve/main/snapref_moss_v1_pre1.safetensors?download=true)
+   (363 MB, or the 188 MB FP8 file) to `ComfyUI/models/snapref_moss/`.
+4. Open [`workflows/snapref_moss.json`](comfyui_nodes/snapref_moss/workflows/snapref_moss.json), drop a picture of
+   your character on the **SnapRef Moss** node, write the scene and queue.
+
+The node guide is in [`comfyui_nodes/snapref_moss/README.md`](comfyui_nodes/snapref_moss/README.md)
+([한국어](comfyui_nodes/snapref_moss/README.ko.md)). The
+[model card](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1) has all figures, the settings and the checks.
+
+## More SnapRef Moss figures
+
+<img src="assets/moss-pre1/same_cafe.jpg" width="100%" alt="Two cafe scenes drawn six times with the same prompt and seed: without a reference, with four single reference pictures, and with three pictures of one character">
+
+<sub>Same prompt and seed in every column of a row; only the reference changes. The left column is MOSS-Image alone.
+With a reference, the character arrives together with the way its picture is drawn.</sub>
+
+<details>
+<summary><strong>One picture in many scenes, several pictures of one character, reference weights</strong></summary>
+
+<img src="assets/moss-pre1/one_picture_scenes.jpg" width="100%" alt="One reference picture and eight outputs in different scenes">
+
+<img src="assets/moss-pre1/multi_reference.jpg" width="100%" alt="A close-up and a full-body picture of one character, used alone and together; two more characters with three pictures each">
+
+<img src="assets/moss-pre1/reference_weights.jpg" width="100%" alt="Two pictures of one character in different outfits; the weights move the result from one outfit to the other">
+
+</details>
+
+---
 
 ## License
 
