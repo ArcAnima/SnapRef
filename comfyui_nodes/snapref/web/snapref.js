@@ -246,18 +246,37 @@ function duoNotice(mode, on, support, modes, characters) {
   return "";
 }
 
-async function fetchAdapterInfo() {
-  try {
-    const resp = await api.fetchApi("/snapref/adapters");
-    return resp.ok ? await resp.json() : null;
-  } catch { return null; }
+let adapterInfoCache = null;
+let adapterInfoPending = null;
+
+function hasAdapterEntry(info, adapter) {
+  if (!info || typeof info !== "object") return false;
+  if (!adapter) return true;
+  const table = info.adapters && typeof info.adapters === "object" ? info.adapters : info;
+  return Object.prototype.hasOwnProperty.call(table, adapter);
+}
+
+async function fetchAdapterInfo(adapter = null) {
+  if (hasAdapterEntry(adapterInfoCache, adapter)) return adapterInfoCache;
+  if (!adapterInfoPending) {
+    adapterInfoPending = (async () => {
+      try {
+        const resp = await api.fetchApi("/snapref/adapters");
+        const data = resp.ok ? await resp.json() : null;
+        if (data) adapterInfoCache = data;
+        return data;
+      } catch { return null; }
+      finally { adapterInfoPending = null; }
+    })();
+  }
+  return adapterInfoPending;
 }
 
 function viewUrl(name) {
   if (!name || name === "none") return null;
   const parts = name.split("/");
   const filename = parts.pop();
-  return api.apiURL(`/view?filename=${encodeURIComponent(filename)}&type=input&subfolder=${encodeURIComponent(parts.join("/"))}`);
+  return api.apiURL(`/view?filename=${encodeURIComponent(filename)}&type=input&subfolder=${encodeURIComponent(parts.join("/"))}&preview=webp;85`);
 }
 
 function hideWidget(w) {
@@ -295,7 +314,6 @@ function css() {
   .sr-seg button.dis:hover { color: var(--sr-dim); }
   .sr-seg button.on.dis { opacity: .6; }
   .sr-cards { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(180px, 1fr); gap: 10px; flex: 1 1 auto; min-height: 0; }
-  .sr-card { min-height: 0; }
   .sr-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
   .sr-pic { position: relative; flex: 1 1 auto; min-height: 150px; border-radius: 10px; overflow: hidden;
     background: var(--sr-card); border: 1px dashed var(--sr-line); cursor: pointer; display: grid; place-items: center;
@@ -309,11 +327,11 @@ function css() {
     border: 1.5px solid #4a4f5c; line-height: 25px; font-size: 18px; color: #c9ccd3; }
   .sr-empty b { display: block; color: #c9ccd3; font-weight: 600; margin-bottom: 2px; }
   .sr-label { position: absolute; left: 7px; bottom: 7px; padding: 3px 8px; border-radius: 6px; font-size: 10px;
-    font-weight: 700; letter-spacing: .06em; background: rgba(12,13,16,.68); backdrop-filter: blur(6px); color: #fff; }
+    font-weight: 700; letter-spacing: .06em; background: rgba(12,13,16,.82); color: #fff; }
   .sr-label::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%;
     background: var(--sr-accent); vertical-align: 1px; }
   .sr-x { position: absolute; right: 7px; top: 7px; width: 24px; height: 24px; border-radius: 7px; border: 0;
-    background: rgba(12,13,16,.68); backdrop-filter: blur(6px); color: #e9eaee; font-size: 14px; line-height: 24px;
+    background: rgba(12,13,16,.82); color: #e9eaee; font-size: 14px; line-height: 24px;
     cursor: pointer; opacity: 1; transition: background .15s; }
   .sr-pic.has:hover .sr-x { opacity: 1; }
   .sr-x:hover { background: var(--sr-accent); }
@@ -361,7 +379,7 @@ function css() {
   document.head.appendChild(s);
 }
 
-function slider(label, min, max, step, get, set) {
+function slider(label, min, max, step, get, set, onCommit) {
   const el = document.createElement("div");
   el.className = "sr-slider";
   el.innerHTML = `<label>${label}</label><input type="range" min="${min}" max="${max}" step="${step}"><output></output>`;
@@ -372,6 +390,7 @@ function slider(label, min, max, step, get, set) {
     r.style.setProperty("--p", `${((r.value - min) / (max - min)) * 100}%`);
   };
   r.addEventListener("input", () => { set(Number(r.value)); paint(); });
+  r.addEventListener("change", () => { onCommit?.(Number(r.value)); });
   r.addEventListener("pointerdown", (e) => e.stopPropagation());
   return { el, sync: () => { r.value = get(); paint(); } };
 }
@@ -396,7 +415,7 @@ function picture(node, slot, w, remove, copy, mix) {
   file.type = "file";
   file.accept = "image/png,image/jpeg,image/webp";
   file.style.display = "none";
-  const strength = slider("Strength", 0, 2, 0.05, () => w.strength?.value ?? 1, (v) => { w.strength.value = v; node.setDirtyCanvas(true, true); });
+  const strength = slider("Strength", 0, 2, 0.05, () => w.strength?.value ?? 1, (v) => { w.strength.value = v; }, () => node.setDirtyCanvas(true, false));
   strength.el.title = "Linear: 1 = as trained, 0 = off, 2 = twice. (SnapRef (Advanced) strength is log scale: 0 = as trained.)";
   const roleBar = document.createElement("div");
   roleBar.className = "sr-role";
@@ -415,6 +434,12 @@ function picture(node, slot, w, remove, copy, mix) {
     return b;
   });
 
+  let imgEl = null;
+  let imgUrl = null;
+  let emptyEl = null;
+  let emptyHead = null;
+  let emptySub = null;
+
   const render = () => {
     const url = viewUrl(w.name?.value);
     const role = mix?.on() ? roleCopy(mix.role(slot), mix.duo?.()) : null;   // Mix: the card has its own mode, colour and labels
@@ -429,22 +454,34 @@ function picture(node, slot, w, remove, copy, mix) {
       b.setAttribute("aria-pressed", String(on));
     });
     label.textContent = n === 1 ? c.tag : `${c.tag} ${n}`;
-    pic.querySelectorAll("img,.sr-empty").forEach((e) => e.remove());
     if (url) {
-      const img = document.createElement("img");
-      img.src = url;
-      img.draggable = false;
-      pic.prepend(img);
+      if (emptyEl) { emptyEl.remove(); emptyEl = emptyHead = emptySub = null; }
+      if (imgUrl !== url) {
+        if (!imgEl) {
+          imgEl = document.createElement("img");
+          imgEl.draggable = false;
+          imgEl.decoding = "async";
+          imgEl.loading = "lazy";
+          pic.prepend(imgEl);
+        }
+        imgEl.src = url;
+        imgUrl = url;
+      }
     } else {
-      const e = document.createElement("div");
-      e.className = "sr-empty";
-      const plus = document.createElement("span");
-      plus.className = "sr-plus";
-      plus.textContent = "+";
-      const head = document.createElement("b");
-      head.textContent = n === 1 ? c.empty1 : `${c.tag === "STYLE" ? "Artwork" : "Reference"} ${n}`;
-      e.append(plus, head, slot === 1 ? "click or drop" : c.emptyN);
-      pic.prepend(e);
+      if (imgEl) { imgEl.remove(); imgEl = null; imgUrl = null; }
+      if (!emptyEl) {
+        emptyEl = document.createElement("div");
+        emptyEl.className = "sr-empty";
+        const plus = document.createElement("span");
+        plus.className = "sr-plus";
+        plus.textContent = "+";
+        emptyHead = document.createElement("b");
+        emptySub = document.createTextNode("");
+        emptyEl.append(plus, emptyHead, emptySub);
+        pic.prepend(emptyEl);
+      }
+      emptyHead.textContent = n === 1 ? c.empty1 : `${c.tag === "STYLE" ? "Artwork" : "Reference"} ${n}`;
+      emptySub.nodeValue = slot === 1 ? "click or drop" : c.emptyN;
     }
     pic.classList.toggle("has", !!url);
     card.classList.toggle("off", !url);
@@ -673,7 +710,7 @@ app.registerExtension({
         node.setDirtyCanvas(true, true);
       });
       const fidW = W("fidelity");
-      const fid = slider("Fidelity", 0, 1, 0.05, () => fidW?.value ?? 1, (v) => { fidW.value = v; node.setDirtyCanvas(true, true); });
+      const fid = slider("Fidelity", 0, 1, 0.05, () => fidW?.value ?? 1, (v) => { fidW.value = v; }, () => node.setDirtyCanvas(true, false));
       const hint = document.createElement("div");
       hint.className = "sr-hint";
       const promptLine = document.createElement("div");
@@ -756,7 +793,7 @@ app.registerExtension({
       let infoVersion = 0;
       const refreshAdapterInfo = async () => {
         const version = ++infoVersion;
-        const info = await fetchAdapterInfo();
+        const info = await fetchAdapterInfo(adapterW?.value);
         if (version !== infoVersion) return;   // a newer request answers for the current adapter
         adapterInfo = info;
         syncMode();

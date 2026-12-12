@@ -311,3 +311,50 @@ test('Two characters: a workflow saved before the check opens with it off', () =
   // the node applies it when a workflow is loaded
   assert.match(source, /if \(duoW\) duoW\.value = savedDuo\(duoW\.value\);/);
 });
+
+test('GUI perf: no backdrop-filter blur layers and WebP preview thumbnails', () => {
+  assert.doesNotMatch(source, /backdrop-filter/);
+  assert.equal((source.match(/\.sr-card \{/g) || []).length, 1);
+  const ctx = vm.createContext({ api: { apiURL: (u) => `/api${u}` } });
+  const viewUrl = vm.runInContext(`(${topLevel('viewUrl')})`, ctx);
+  assert.equal(viewUrl('none'), null);
+  assert.equal(viewUrl('sub/pic.png'), '/api/view?filename=pic.png&type=input&subfolder=sub&preview=webp;85');
+});
+
+test('GUI perf: fetchAdapterInfo caches known adapters and deduplicates concurrent fetches', async () => {
+  let fetches = 0;
+  let resolveFetch;
+  const ctx = vm.createContext({
+    adapterInfoCache: null,
+    adapterInfoPending: null,
+    api: {
+      fetchApi: () => {
+        fetches++;
+        return new Promise((r) => { resolveFetch = r; });
+      },
+    },
+  });
+  vm.runInContext(`${topLevel('hasAdapterEntry')}\n${topLevel('fetchAdapterInfo')}`, ctx);
+  const p1 = ctx.fetchAdapterInfo('v3.safetensors');
+  const p2 = ctx.fetchAdapterInfo('v3.safetensors');
+  assert.equal(fetches, 1);   // concurrent callers share one in-flight request
+  resolveFetch({ ok: true, json: async () => ({ adapters: { 'v3.safetensors': { style: true, duo: true } } }) });
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1, r2);
+  // Cached hit for known adapter does not hit server again
+  const r3 = await ctx.fetchAdapterInfo('v3.safetensors');
+  assert.equal(r3, r1);
+  assert.equal(fetches, 1);
+  // Unknown adapter triggers a refresh
+  const p4 = ctx.fetchAdapterInfo('new_v4.safetensors');
+  assert.equal(fetches, 2);
+  resolveFetch({ ok: true, json: async () => ({ adapters: { 'v3.safetensors': { style: true }, 'new_v4.safetensors': { style: true } } }) });
+  await p4;
+});
+
+test('GUI perf: card render reuses <img> when URL is unchanged and slider commits canvas on change', () => {
+  assert.match(source, /if \(imgUrl !== url\)/);
+  assert.match(source, /imgEl\.decoding = "async"/);
+  assert.match(source, /r\.addEventListener\("change", \(\) => \{ onCommit\?\.\(Number\(r\.value\)\); \}\);/);
+  assert.doesNotMatch(source, /r\.addEventListener\("input", \(\) => \{ set\(Number\(r\.value\)\); paint\(\); node\.setDirtyCanvas/);
+});
