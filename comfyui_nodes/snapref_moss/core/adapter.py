@@ -171,3 +171,9 @@ def release_all(except_token: str | None = None) -> None:
         for ad in _loaded.values():
             if ad.token != except_token:
                 ad.release()
+
+
+def any_on_device() -> bool:
+    """whether some adapter keeps a copy on a compute device"""
+    with _lock:
+        return any(ad.device_bytes > 0 for ad in _loaded.values())

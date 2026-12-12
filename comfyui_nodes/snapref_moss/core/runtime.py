@@ -25,6 +25,7 @@ keyed by content, so a node that runs again with the same pictures allocates and
 ComfyUI is imported only by ComfyOps (lazily); TorchOps is a pure-torch stand-in for the CPU tests."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import time
@@ -159,13 +160,30 @@ class RowSel:
         self.all = self.idx == list(range(B))
         contiguous = self.n > 0 and self.idx == list(range(self.idx[0], self.idx[0] + self.n))
         self.slice = slice(self.idx[0], self.idx[0] + self.n) if contiguous else None
+        self._index = {}
+
+    def index(self, device) -> torch.Tensor:
+        """the rows as an index tensor on the device, made once (not at every block)"""
+        key = str(device)
+        t = self._index.get(key)
+        if t is None:
+            t = self._index[key] = torch.tensor(self.idx, dtype=torch.long, device=device)
+        return t
 
     def take(self, t: torch.Tensor) -> torch.Tensor:
         if self.all:
             return t
         if self.slice is not None:
             return t[self.slice]
-        return t.index_select(0, torch.tensor(self.idx, dtype=torch.long, device=t.device))
+        return t.index_select(0, self.index(t.device))
+
+    def take_copy(self, t: torch.Tensor) -> torch.Tensor:
+        """take() as a tensor of its own (index_select already copies; a view is cloned)"""
+        return t.index_select(0, self.index(t.device)) if not self.all and self.slice is None else self.take(t).clone()
+
+    def rows_on(self, device):
+        """rows_arg with the row list as an index tensor on the device"""
+        return None if self.all else (self.slice if self.slice is not None else self.index(device))
 
     @property
     def rows_arg(self):
@@ -225,8 +243,10 @@ class RefCache:
                 raise RuntimeError("SnapRef Moss: the reference keys lost their f = 0 values")
             self._f0 = (a.clone(), b.clone())
         a0, b0 = self._f0
+        work = torch.float64 if a0.dtype == torch.float64 else torch.float32
+        cs = A.rotation(f_shift, self.omega_f, a0.device, work)        # one copy to the device, not one per layer
         for i in range(self.kv.shape[1]):            # layer by layer: the float32 temporaries stay small
-            ra, rb = A.rotate_pairs(a0[:, i], b0[:, i], f_shift, self.omega_f)
+            ra, rb = A.rotate_pairs(a0[:, i], b0[:, i], f_shift, self.omega_f, cs)
             a[:, i] = ra.to(a.dtype)
             b[:, i] = rb.to(b.dtype)
         self.f_shift = f_shift
@@ -250,6 +270,24 @@ class Store:
     def __init__(self):
         self.key, self.cache = None, None
         self.encodes = 0
+        self.busy = 0              # model calls of this node running now (the K/V they read cannot be freed anyway)
+        self.pending = False       # a release asked for while busy, done when the call ends
+
+    @contextlib.contextmanager
+    def in_use(self):
+        self.busy += 1
+        try:
+            yield
+        finally:
+            self.busy -= 1
+            if self.busy == 0 and self.pending:
+                self.pending = False
+                self.release()
+
+    def holding(self) -> bool:
+        """anything of this node on a compute device"""
+        from . import adapter as AD
+        return self.cache is not None or AD.any_on_device()
 
     def get(self, key):
         return self.cache if self.key == key else None
@@ -267,6 +305,37 @@ class Store:
 
 
 STORE = Store()
+
+
+def _tokens(r) -> int:
+    """the tokens of a reference whose keys are read"""
+    return int(r.keep.numel()) if r.keep is not None else int(r.latent.shape[-2] * r.latent.shape[-1])
+
+
+def _model_dim(dm) -> int:
+    emb = dm.video_embedder
+    return int(getattr(emb, "out_features", None) or emb.weight.shape[0])
+
+
+def _holds_model(loaded, dm) -> bool:
+    patcher = getattr(loaded, "model", None)
+    return getattr(getattr(patcher, "model", None), "diffusion_model", None) is dm
+
+
+def make_room(dm, device, nbytes: int) -> None:
+    """Ask ComfyUI to unload other models until nbytes fit on the device. The reference K/V are allocated inside the
+    sampling, after ComfyUI loaded the model by its own estimate, which does not know them: without this the first
+    step may run out of memory while a text encoder or VAE still sits on the device. The sampled model is kept."""
+    if nbytes <= 0 or torch.device(device).type == "cpu":
+        return
+    try:
+        import comfy.model_management as mm
+        if mm.get_free_memory(device) >= nbytes:
+            return
+        keep = [lm for lm in mm.current_loaded_models if _holds_model(lm, dm)]
+        mm.free_memory(nbytes, device, keep_loaded=keep)
+    except Exception as e:                 # no ComfyUI (tests) or another version: the allocation decides
+        log.debug("[SnapRef Moss] make_room skipped: %s", e)
 
 
 def model_token(dm) -> str:
@@ -382,23 +451,23 @@ def _add_rows(out: torch.Tensor, r: torch.Tensor, rows: RowSel, tokens: slice) -
     elif rows.slice is not None:
         out[rows.slice, tokens] += r
     else:
-        idx = torch.tensor(rows.idx, dtype=torch.long, device=out.device)
+        idx = rows.index(out.device)
         sub = out.index_select(0, idx)
         sub[:, tokens] += r
         out.index_copy_(0, idx, sub)
     return out
 
 
-def _ref_heads(t: torch.Tensor, heads: int, B: int) -> torch.Tensor:
-    h = t.reshape(t.shape[0], t.shape[1], heads, -1).transpose(1, 2)
-    return h if B == h.shape[0] else h.expand(B, -1, -1, -1).contiguous()
+def _ref_heads(t: torch.Tensor, heads: int) -> torch.Tensor:
+    """(1, R, H*D) -> (1, H, R, D), a view: every reading row reads the same one (see attn.read_rows)"""
+    return t.reshape(t.shape[0], t.shape[1], heads, -1).transpose(1, 2)
 
 
 def _read_forward(block, run, rows, x, mod, pe, to, mask):
     """A block in a read call: the base operations on the full batch, the TA read on the reading rows' image queries.
     mask (an additive bias on the text keys, e.g. a conditioning weight node) belongs to the block's own attention
     and is passed through; the read is a softmax over reference keys only and has no text key to bias."""
-    C, row_scale = rows
+    C, scale = rows
     ops = run.ops
     i = block._srm_index
     H = block.num_heads
@@ -409,19 +478,18 @@ def _read_forward(block, run, rows, x, mod, pe, to, mask):
     y = ops.modulate(x, block.norm1, mod, 0)
     q, k, v = _project_qkv(block, y)
     # q~ = W_q h + dW_q h on the reading rows' image tokens, taken before anything normalizes q
-    q_t = add_delta(C.take(q)[:, :HW].clone(), C.take(y)[:, :HW], draw.get("q"))
+    q_t = add_delta(C.take_copy(q[:, :HW]), C.take(y[:, :HW]), draw.get("q"))
     del y
     out = ops.attention(block, q, k, v, pe, to, mask=mask)                # the base attention, every row
     del q, k, v
     k_r, v_r = run.cache.keys_values(i)
     q_th = ops.norm_rope_q(block, q_t, pe[:, :HW]).transpose(1, 2)
-    r = A.read_additive(q_th, _ref_heads(k_r, H, C.n), _ref_heads(v_r, H, C.n), run.lam[i], bias=run.bias)
-    if row_scale is not None:                                             # the negative rows read a smaller share
-        r = r * row_scale.to(device=r.device, dtype=r.dtype).reshape(-1, 1, 1, 1)
+    # lam times each row's share (the negative rows read a smaller share at fidelity below 1), made once per run
+    r = A.read_rows(q_th, _ref_heads(k_r, H), _ref_heads(v_r, H), scale.on(i, q_th), bias=run.bias_as(q_th))
     r = A.heads_merge(r)
     # o = W_o(native + r) + dW_o(r) on the reading rows' image tokens, W_o(native) everywhere else
     o = block.proj["o"](_add_rows(out, r, C, img))
-    o = add_delta(o, r, draw.get("o"), rows=C.rows_arg, tokens=img, x_selected=True)
+    o = add_delta(o, r, draw.get("o"), rows=C.rows_on(o.device), tokens=img, x_selected=True)
     del out, r
     x = ops.residual(x, o, mod, 2)
     del o
@@ -440,17 +508,60 @@ class _Encode:
         self.bank, self.ops = bank, ops
 
 
+class _Scale:
+    """lam (layers, H) times the share of each reading row, (layers, n, H), exact in float64 on the CPU and copied to
+    the device once per dtype: a block takes its layer's (n, H) without a copy of its own."""
+
+    __slots__ = ("cpu", "_on")
+
+    def __init__(self, lam: torch.Tensor, share: Optional[torch.Tensor]):
+        lam = lam.detach().to("cpu", torch.float64)       # the reader's lam on the CPU: nothing comes back from the device
+        self.cpu = lam[:, None, :] if share is None else lam[:, None, :] * share.to(torch.float64)[None, :, None]
+        self._on = {}
+
+    def on(self, i: int, like: torch.Tensor) -> torch.Tensor:
+        key = (str(like.device), like.dtype)
+        t = self._on.get(key)
+        if t is None:
+            t = self._on[key] = self.cpu.to(device=like.device, dtype=like.dtype)
+        return t[i]
+
+
 class _Run:
     """What the blocks need in one model call. The reading rows are worked out from the batch a block actually
     receives and the cond_or_uncond it carries, not from what the wrapper saw: a wrapper further in may split or
     reorder the batch, and each part must still read (or not read) correctly."""
 
-    __slots__ = ("ops", "cache", "draw", "lam", "bias", "hw", "uncond_scale", "_rows")
+    __slots__ = ("ops", "cache", "draw", "lam", "bias", "hw", "uncond_scale", "_rows", "_bias")
 
     def __init__(self, ops, cache, draw, lam, bias, hw, uncond_scale):
         self.ops, self.cache, self.draw, self.lam, self.bias, self.hw = ops, cache, draw, lam, bias, hw
         self.uncond_scale = uncond_scale
         self._rows = {}
+        self._bias = {}
+
+    def prepare(self, B: int, to, device, dtype) -> None:
+        """Make the device tensors the blocks will take (bias, the rows' scale and index) before the model runs.
+        Made inside a block they would outlive ComfyUI's per-call allocation record (the "model compiler" of
+        dynamic VRAM) and break its replay at every call. A batch split further in still gets them lazily."""
+        like = torch.empty((), device=device, dtype=dtype)
+        self.bias_as(like)
+        rows = self.rows(B, to)
+        if rows is not None:
+            sel, scale = rows
+            scale.on(0, like)
+            if not sel.all and sel.slice is None:
+                sel.index(device)
+
+    def bias_as(self, like: torch.Tensor) -> Optional[torch.Tensor]:
+        """the log bias per reference key as the additive mask (1, 1, 1, R), on like's device and dtype, made once"""
+        if self.bias is None:
+            return None
+        key = (str(like.device), like.dtype)
+        t = self._bias.get(key)
+        if t is None:
+            t = self._bias[key] = self.bias.to(device=like.device, dtype=like.dtype).reshape(1, 1, 1, -1)
+        return t
 
     def rows(self, B: int, to):
         cu = tuple(to.get("cond_or_uncond") or (0,))
@@ -458,11 +569,11 @@ class _Run:
         if key not in self._rows:
             cond, other = split_rows(cu, B)
             scale = None
-            if self.uncond_scale > 0.0 and other:        # every row reads, the others times uncond_scale
+            if self.uncond_scale > 0.0 and other:        # every row reads, the others a smaller share
                 scale = torch.ones(B, dtype=torch.float32)
                 scale[other] = self.uncond_scale
                 cond = list(range(B))
-            self._rows[key] = (RowSel(cond, B), scale) if cond else None
+            self._rows[key] = (RowSel(cond, B), _Scale(self.lam, scale)) if cond else None
         return self._rows[key]
 
 
@@ -556,20 +667,51 @@ class Reader:
             def add_role(module, args, out):
                 return out + role.to(device=out.device, dtype=out.dtype)
             hook = dm.time_embedding.register_forward_hook(add_role)
-        parts = []
+        # The final K/V is allocated once and every reference is copied into its slice as soon as it is encoded, so
+        # the peak is the final K/V plus ONE reference's full encoding (not every kept part plus their concatenation).
+        sizes = [_tokens(r) for r in self.refs]
+        total = sum(sizes)
+        kv, off = None, 0
         try:
-            for r in self.refs:
+            for r, n in zip(self.refs, sizes):
+                if n == 0:                   # nothing of it is read: no need to encode it (each one is encoded alone)
+                    continue
                 part = dm.preprocess_refs([r.latent.to(device=device, dtype=dtype)], to)     # (1, layers, 2, tokens, D)
-                if r.keep is not None:       # post-RoPE keys: dropping tokens after the encoding is exact
-                    part = part.index_select(3, r.keep.to(part.device))
-                parts.append(part)
+                if kv is None and n == total and r.keep is None:
+                    kv = part                # one full reference: reuse its buffer directly (no 2x peak or copy)
+                    off += n
+                    continue
+                if kv is None:
+                    kv = part.new_empty(part.shape[:3] + (total,) + part.shape[4:])
+                dst = kv[:, :, :, off:off + n]
+                if r.keep is None:
+                    dst.copy_(part)
+                else:                        # post-RoPE keys: dropping tokens after the encoding is exact
+                    keep = r.keep.to(part.device)
+                    for i in range(part.shape[1]):              # layer by layer: the temporaries stay small
+                        dst[:, i].copy_(part[:, i].index_select(2, keep))
+                del part, dst
+                off += n
         finally:
             if hook is not None:
                 hook.remove()
-        kv = parts[0] if len(parts) == 1 else torch.cat(parts, dim=3)
+        if kv is None:                       # no reference kept a key
+            kv = torch.empty((1, len(dm.layers), 2, 0, _model_dim(dm)), device=device, dtype=dtype)
         heads = dm.layers[0].num_heads
         axes = tuple(getattr(dm, "rope_axes_dim", None) or [kv.shape[-1] // heads // 4] * 4)
-        return RefCache(kv, [p.shape[3] for p in parts], heads, axes)
+        return RefCache(kv, sizes, heads, axes)
+
+    def encode_bytes(self, dm, dtype) -> int:
+        """What encode() and the first rotation allocate on the device: the K/V of the kept tokens, the f = 0 copy
+        (an eighth of the K/V) and, when a separate buffer is needed, one reference's full encoding while it is copied in."""
+        per_token = len(dm.layers) * 2 * _model_dim(dm) * torch.empty((), dtype=dtype).element_size()
+        active = [(r, _tokens(r)) for r in self.refs if _tokens(r) > 0]
+        kept = sum(n for _, n in active)
+        if len(active) == 1 and active[0][0].keep is None:
+            full = 0
+        else:
+            full = max((r.latent.shape[-2] * r.latent.shape[-1] for r, _ in active), default=0)
+        return int(per_token * (kept * 9 // 8 + full))
 
     def cache_for(self, dm, x, transformer_options=None) -> RefCache:
         key = (self.adapter.token, self.digest, model_token(dm), self._weights_uuid(), str(x.device), x.dtype)
@@ -578,6 +720,7 @@ class Reader:
             STORE.clear()                      # the old K/V go before the new ones are allocated
             from . import adapter as AD
             AD.release_all(except_token=self.adapter.token)
+            make_room(dm, x.device, self.encode_bytes(dm, x.dtype))
             t0 = time.perf_counter()
             cache = self.encode(dm, x.device, x.dtype, transformer_options)
             STORE.put(key, cache)
@@ -601,18 +744,20 @@ class Reader:
                                "(an edit / reference conditioning). Use one or the other.")
         dm = executor.class_obj
         install(dm)
-        cache = self.cache_for(dm, x, transformer_options)
-        if cache.total == 0:                   # no reference kept a key: nothing to read
-            st["stock"] += 1
-            return executor(x, timestep, context, transformer_options, **kwargs)
-        cache.rotate_to(float(context.shape[1]))
-        _read, draw, _role = self.adapter.on(x.device, x.dtype)
-        run = _Run(self._get_ops(), cache, draw, self._lam_on(x.device), self._bias(cache), x.shape[-2] * x.shape[-1],
-                   self.uncond_scale)
-        st["read"] += 1
-        to = dict(transformer_options)
-        to[RUN_KEY] = run
-        return executor(x, timestep, context, to, **kwargs)
+        with STORE.in_use():
+            cache = self.cache_for(dm, x, transformer_options)
+            if cache.total == 0:                   # no reference kept a key: nothing to read
+                st["stock"] += 1
+                return executor(x, timestep, context, transformer_options, **kwargs)
+            cache.rotate_to(float(context.shape[1]))
+            _read, draw, _role = self.adapter.on(x.device, x.dtype)
+            run = _Run(self._get_ops(), cache, draw, self._lam_on(torch.device("cpu")), self._bias(cache),
+                       x.shape[-2] * x.shape[-1], self.uncond_scale)
+            run.prepare(x.shape[0], transformer_options, x.device, x.dtype)
+            st["read"] += 1
+            to = dict(transformer_options)
+            to[RUN_KEY] = run
+            return executor(x, timestep, context, to, **kwargs)
 
     def patch(self, model_patcher):
         """A clone of a ComfyUI ModelPatcher that reads this reader's references. A SnapRef Moss reader already on the
@@ -653,21 +798,50 @@ def _comfy_ops():
 # ---------------------------------------------------------------------------------------------------------------------
 # Memory: follow ComfyUI's own unload
 
+def _release_request(name, mm, a, k) -> None:
+    """What a ComfyUI memory call means for this node's caches (see hook_memory_release)."""
+    if name == "soft_empty_cache":
+        if not (k.get("force") or (a and a[0])):
+            return
+        if STORE.busy:          # an OOM retry inside this node's model call: the K/V being read cannot go anyway
+            return
+        STORE.release()
+    elif name == "free_memory":
+        if STORE.busy or not STORE.holding():      # busy: make_room's own call, or a load inside the model call
+            return
+        need = k.get("memory_required", a[0] if a else 0)
+        device = k.get("device", a[1] if len(a) > 1 else None)
+        if device is not None and (torch.device(device).type == "cpu" or mm.get_free_memory(device) >= need):
+            return              # CPU request or it fits as it is: keep the K/V for the next run with the same pictures
+        STORE.release()         # before ComfyUI unloads models for room: they cost more to bring back
+    else:                       # unload_all_models
+        if STORE.busy:
+            STORE.pending = True
+        else:
+            STORE.release()
+
+
 def hook_memory_release() -> bool:
-    """Empty this node's caches together with ComfyUI's unload_all_models (the Free model button, /free) and a forced
-    soft_empty_cache. They live outside ComfyUI's accounting, so nothing else would ever free them."""
+    """Empty this node's caches when ComfyUI frees memory. They live outside ComfyUI's accounting, so nothing else
+    would ever free them:
+    - unload_all_models (the Free model button, /free): always (after the model call, if one is running);
+    - free_memory (ComfyUI makes room to load a model): when the memory asked for does not fit as it is;
+    - a forced soft_empty_cache: unless it comes from inside this node's own model call (an OOM retry of the
+      attention), where the K/V in use would not be freed and would only be encoded again at the next step."""
     try:
         import comfy.model_management as mm
     except ImportError:
         return False
-    for name in ("unload_all_models", "soft_empty_cache"):
+    for name in ("unload_all_models", "soft_empty_cache", "free_memory"):
         orig = getattr(mm, name, None)
         if orig is None or getattr(orig, "_snapref_moss_hooked", False):
             continue
 
         def wrapped(*a, _orig=orig, _name=name, **k):
-            if _name == "unload_all_models" or k.get("force") or (a and a[0]):
-                STORE.release()
+            try:
+                _release_request(_name, mm, a, k)
+            except Exception as e:
+                log.warning("[SnapRef Moss] memory hook (%s): %s", _name, e)
             return _orig(*a, **k)
         wrapped._snapref_moss_hooked = True
         setattr(mm, name, wrapped)
