@@ -668,6 +668,7 @@ repository yet.
 
 ## Compatibility and troubleshooting
 
+- **Forge Neo:** the [SnapRef Forge Neo extension](https://github.com/ArcAnima/SnapRef-Forge-Neo) supports SnapRef v3 and SnapRef Moss.
 - **Two characters check dimmed or missing.** Dimmed: the selected adapter has no two-character branch (v2s and
   older files), or the mode is Style; select `snapref_v3.safetensors`. Missing: an older SnapRef node is
   loaded; update it as in the next point.
@@ -712,7 +713,6 @@ Two characters (v3):
   avoided it in our runs.
 - Style: some pictures change the palette and lighting more than the drawing of the face, and a picture's coloring
   can carry over.
-- The Forge Neo extension has not been updated or tested for v3.
 
 Style mode (v2s PRE1):
 
