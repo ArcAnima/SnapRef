@@ -64,7 +64,19 @@ def read(q, k_t, v_t, kv_ref, classes, block: int, *, plain, project, lse, maske
     return out
 
 
+def _lse_shared(q, kr, vr, lse):
+    """Run lse(q, kr, vr) for q [n, H, S, D] against one shared reference K/V [1, H, R, D].
+    Folds the n batch rows into the query length [1, H, n*S, D] so kr/vr are never expanded per row."""
+    n, H, S, D = q.shape
+    if n == 1:
+        return lse(q, kr, vr)
+    o, l = lse(q.transpose(0, 1).reshape(1, H, n * S, D), kr, vr)
+    return o.reshape(H, n, S, D).transpose(0, 1), l.reshape(H, n, S, 1).transpose(0, 1)
+
+
 def _read_rows(q, k_t, v_t, kv_ref, groups, plain, project, lse, masked):
+    if not groups:
+        return plain(q, k_t, v_t)
     n, S = q.shape[:2]
     k_r, v_r = kv_ref
 
@@ -80,13 +92,15 @@ def _read_rows(q, k_t, v_t, kv_ref, groups, plain, project, lse, masked):
     qh = q.transpose(1, 2)
     try:
         out, total = lse(qh, k0.transpose(1, 2), v0.transpose(1, 2))
+        for g in biased:
+            kr_g = k_r[:, g.a:g.b].to(q.dtype).transpose(1, 2)
+            vr_g = v_r[:, g.a:g.b].to(q.dtype).transpose(1, 2)
+            o, l = _lse_shared(qh, kr_g, vr_g, lse)
+            l = l + g.bias
+            new = torch.logaddexp(total, l)
+            out = out * torch.exp(total - new) + o * torch.exp(l - new)
+            total = new
     except RuntimeError:   # no fused kernel (CPU, MPS, fp32): one additive mask over the keys that are read
         keys = torch.cat([k_r[:, g.a:g.b] for g in groups], dim=1), torch.cat([v_r[:, g.a:g.b] for g in groups], dim=1)
         return project(masked(q, k_t, v_t, keys, [g.b - g.a for g in groups], [g.bias for g in groups]))
-    for g in biased:
-        o, l = lse(qh, span(k_r, g).transpose(1, 2), span(v_r, g).transpose(1, 2))
-        l = l + g.bias
-        new = torch.logaddexp(total, l)
-        out = out * torch.exp(total - new) + o * torch.exp(l - new)
-        total = new
     return project(out.to(q.dtype).transpose(1, 2).reshape(n, S, -1))
