@@ -29,8 +29,8 @@ class SocketNodeTests(unittest.TestCase):
         schema = self.cls.INPUT_TYPES()
         self.assertEqual(list(schema["required"]), ["model", "clip", "vae", "adapter", "character_mode", "character_strength",
                                                     "style_strength", "fidelity"])
-        self.assertEqual(list(schema["optional"]), ["character", "character_2", "style", "style_2"])
-        for name in schema["optional"]:
+        self.assertEqual(list(schema["optional"]), ["character", "character_2", "style", "style_2", "two_characters"])
+        for name in ("character", "character_2", "style", "style_2"):
             self.assertEqual(schema["optional"][name][0], "IMAGE")
         self.assertEqual(schema["required"]["character_mode"][0], ["Character", "Character & Style"])
         for name in ("character_strength", "style_strength"):
@@ -83,7 +83,7 @@ class SimpleNodeMixTests(unittest.TestCase):
     def test_the_roles_come_last_so_saved_workflows_keep_their_values(self):
         optional = self.schema()["optional"]
         self.assertEqual(list(optional)[:2], ["reference_2", "strength_2"])
-        self.assertEqual(list(optional)[-1], "mix_roles")
+        self.assertEqual(list(optional)[-2:], ["mix_roles", "two_characters"])   # each new input goes last
         self.assertEqual(optional["mix_roles"][0], "STRING")
         self.assertEqual(optional["mix_roles"][1]["default"], "")
 

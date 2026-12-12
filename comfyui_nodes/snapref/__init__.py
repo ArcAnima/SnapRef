@@ -37,6 +37,12 @@ reference. With no branch active every hook computes exactly what it did before,
 Mode style (an adapter with a style branch, e.g. snapref_v2s_pre): the reference is a picture in the wanted art
 style and only that style is taken; write the character and the scene in the prompt. One mode per node here.
 
+Two characters (an adapter with a 2-character branch, SnapRef v3 and later): with the check on, every
+picture is a different character (two at most; one picture = one of the two, the prompt describes the other).
+The pictures are read as before (each encoded alone, K/V joined); what changes is the mode they are read in:
+cs -> "duo", the adapter's own mode for it (its embedding row and its reference and target branches, as trained),
+char -> "char_duo", the char row with the same branches. Nothing else keeps the two apart: no regions, no masks.
+
 Mix (mix.py: the SnapRef (Mix) node and the Mix mode of the simple node) gives every picture its own mode, so a
 character reference and a style reference work together. That combination was never trained; it reads through its
 own path (mix_attention.py) and leaves the single-mode paths in this file as they are.
@@ -73,7 +79,38 @@ NO_REF_KEY = "snapref_off"   # transformer_options flag: run this call without t
 _IDLE = {"adapter": None, "stream": None, "branches": (), "reads_ref": False, "ref_rows": None}
 _STATE = dict(_IDLE)
 BRANCH_PREFIX = "anima_ref_kv.branch."
-BRANCH_MODES = ("style",)   # modes that exist only through a branch; cs / char work with every adapter
+BRANCH_MODES = ("style", "duo", "char_duo")   # modes that exist only through a branch; cs / char work with every adapter
+# The two-characters check: the mode a character picture is read in when it is on (a style picture stays style)
+DUO_OF = {"cs": "duo", "char": "char_duo"}
+DUO_MODES = tuple(DUO_OF.values())
+DUO_MAX = 2   # one picture per character; more than one picture of a character was never trained
+# Where the check is offered: cs is what the branch was trained in; char and mix are combinations that were never
+# trained and stay in this list only while the measured separation holds (reports/2026-12-11_v3-duo-node).
+TWO_CHARACTER_MODES = ("cs", "char", "mix")
+
+
+def duo_mode(mode: str, on: bool = True) -> str:
+    """The mode of a picture with the two-characters check on (off, or a style picture: unchanged)."""
+    return DUO_OF.get(mode, mode) if on else mode
+
+
+def check_duo(count: int, mode: str | None = None) -> None:
+    """count: the character pictures read with the two-characters check on; mode: the node's mode key (cs, char
+    or mix), checked against the modes the check is offered in."""
+    if mode is not None and mode not in TWO_CHARACTER_MODES:
+        raise ValueError(f"SnapRef: two characters is not available in mode {mode} (it works in: "
+                         f"{', '.join(TWO_CHARACTER_MODES)}). Turn it off or change the mode.")
+    if count > DUO_MAX:
+        raise ValueError(f"SnapRef: with two characters on, give one picture per character, {DUO_MAX} at most "
+                         f"({count} given). Several pictures of the same character work only with it off.")
+
+
+def duo_pictures(pictures: list) -> list:
+    """Mix with the two-characters check on: [(picture, mode, strength)] with every character picture in its
+    two-character mode (two at most); the style pictures stay as they are."""
+    out = [(picture, duo_mode(mode), strength) for picture, mode, strength in pictures]
+    check_duo(sum(mode in DUO_MODES for _, mode, _ in out), "mix")
+    return out
 _adapters: dict[str, "_Adapter"] = {}
 
 
@@ -241,13 +278,27 @@ class _Adapter:
         return out
 
     def branches_for(self, mode: str) -> tuple[str, ...]:
-        """The branches that run in this mode, in metadata order (style_branch.branches_for); () for cs / char."""
+        """The branches that run in this mode, in metadata order (style_branch.branches_for); () for cs / char.
+        char_duo runs the branches of duo."""
+        mode = "duo" if mode == "char_duo" else mode
         return tuple(name for name, b in self.branches.items() if mode in b["modes"])
+
+    @staticmethod
+    def row_mode(mode: str) -> str:
+        """The mode whose embedding row the reference is encoded with: its own, except char_duo (the char row)."""
+        return "char" if mode == "char_duo" else mode
 
     def check_mode(self, mode: str, label: str) -> None:
         """cs / char: never an error (as before). style: the adapter must list the mode, carry its mode_embed row
         and a branch for it; otherwise a clear error at the node instead of a silent cs-like render."""
         if mode not in BRANCH_MODES:
+            return
+        if mode in DUO_MODES:
+            row = self.row_mode(mode)
+            if "duo" not in self.modes or row not in self.modes or self.mode_embed is None \
+                    or self.mode_embed.shape[0] <= self.modes.index(row) or not self.branches_for(mode):
+                raise ValueError(f"SnapRef: {label} has no 2-character branch (its modes: {', '.join(self.modes)}). "
+                                 "Turn two characters off, or use an adapter that has one (SnapRef v3 or later).")
             return
         if mode not in self.modes:
             raise ValueError(f"SnapRef: {label} has no '{mode}' mode (its modes: {', '.join(self.modes)}). "
@@ -306,6 +357,9 @@ class _Adapter:
                     delta = F.linear(F.linear(x, down), up) * b[2]
                     rows = _STATE["ref_rows"]
                     if rows is not None and stream != "ref":
+                        if rows and max(rows) >= delta.shape[0]:   # a Python error, not a CUDA assert that ends ComfyUI
+                            raise RuntimeError(f"SnapRef: a target branch was given {delta.shape[0]} batch rows "
+                                               f"but the rows that read the reference are {list(rows)}")
                         mask = torch.zeros(delta.shape[0], device=delta.device, dtype=delta.dtype)
                         mask[list(rows)] = 1
                         delta = delta * mask.view(-1, *([1] * (delta.ndim - 1)))
@@ -492,8 +546,9 @@ def _encode_reference(adapter: _Adapter, dm, ref, context, target_hw, mode: str)
     rope = _rope(dm.pos_embedder, torch.full_like(hh, adapter.ref_t).flatten(), hh.flatten(), ww.flatten())
     t_emb, adaln = dm.t_embedder[1](dm.t_embedder[0](torch.zeros(ref.shape[0], 1, device=ref.device)).to(x_emb.dtype))
     t_emb = dm.t_embedding_norm(t_emb)
-    if adapter.mode_embed is not None and mode in adapter.modes:
-        t_emb = t_emb + adapter.mode_embed[adapter.modes.index(mode)].to(t_emb)[None, None, :]
+    row = adapter.row_mode(mode)
+    if adapter.mode_embed is not None and row in adapter.modes:
+        t_emb = t_emb + adapter.mode_embed[adapter.modes.index(row)].to(t_emb)[None, None, :]
     record = [None] * len(dm.blocks)
     _set_attn_state(dm, {"record": record})
     _STATE.update(_IDLE, adapter=adapter, stream="ref", branches=adapter.branches_for(mode))   # () for cs / char
@@ -808,6 +863,11 @@ def _adapter_files():
     return [n for n in names if "snapref" in n.lower() or "anima_ref_kv" in n] or names
 
 
+TWO_CHARACTERS_TIP = ("on: every picture is a DIFFERENT character, two at most (off: every picture is the same "
+                      "character). With one picture, the prompt describes the other character. Needs an adapter "
+                      "with a 2-character branch (SnapRef v3 or later); does nothing in Style")
+
+
 class SnapRef:
     @classmethod
     def INPUT_TYPES(cls):
@@ -846,7 +906,7 @@ class SnapRef:
             "ref_end": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01,
                                   "tooltip": "last step with the extra call, as a fraction of the denoising; ~0.6 is faster"}),
             "image_2": ("IMAGE", {"tooltip": "another reference of the SAME character (e.g. full body when image is an "
-                                             "upper-body shot). For two different characters, stitch them into image instead"}),
+                                             "upper-body shot). With two_characters on: the second character"}),
             "image_3": ("IMAGE", {"tooltip": "a third reference of the same character"}),
             "use_batch": ("BOOLEAN", {"default": False, "tooltip": "use every image of each IMAGE batch as a reference of "
                                       "the same character (off: only the first image of each input)"}),
@@ -864,6 +924,8 @@ class SnapRef:
             "fidelity": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05,
                                    "tooltip": "1 = keep every detail of the picture; lower = follow the prompt more freely. "
                                               "Ignored when ref_in_uncond or ref_guidance_on is on"}),
+            # last on purpose: a new input before the others would shift the saved values of older workflows
+            "two_characters": ("BOOLEAN", {"default": False, "tooltip": TWO_CHARACTERS_TIP}),
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -872,16 +934,25 @@ class SnapRef:
 
     def apply(self, model, clip, vae, image, adapter, mode, ref_in_uncond, ref_megapixels, strength=0.0, ref_caption="",
               ref_guidance_on=False, ref_guidance=4.5, correction="apg", ref_end=1.0, image_2=None, image_3=None,
-              use_batch=False, multi_layout="separate", weight_1=1.0, weight_2=1.0, weight_3=1.0, fidelity=1.0):
+              use_batch=False, multi_layout="separate", weight_1=1.0, weight_2=1.0, weight_3=1.0, fidelity=1.0,
+              two_characters=False):
         path = folder_paths.get_full_path_or_raise("loras", adapter)
         if path not in _adapters:
             _adapters[path] = _Adapter(path)
         ad = _adapters[path]
-        ad.check_mode(mode, adapter)   # style needs a style branch: say so before any encoding
+        asked = mode
+        mode = duo_mode(mode, two_characters)   # style reads no character: the check does nothing there
+        if mode in DUO_MODES:
+            check_duo(0, asked)
+        if mode in DUO_MODES and multi_layout == "stitch":
+            raise ValueError("SnapRef: two_characters reads one picture per character; set multi_layout to separate")
+        ad.check_mode(mode, adapter)   # style / two characters need their branch: say so before any encoding
         dm = model.get_model_object("diffusion_model")
         _adapter_block_map(ad.block_indices, dm)
         _require_comfyui(dm)
         refs, weights = _reference_images([image, image_2, image_3], use_batch, [weight_1, weight_2, weight_3])
+        if mode in DUO_MODES:
+            check_duo(len(refs))
         if len(refs) > 1 and multi_layout == "stitch":
             refs, weights = [_stitch(refs)], [1.0]
         latents, sizes = [], []
@@ -935,12 +1006,14 @@ SnapRefMixSockets = _mix.make_node(_adapter_files, _mix_apply)
 SnapRefSimple = _simple.make_simple_node(_types.SimpleNamespace(
     _adapters=_adapters, _Adapter=_Adapter, _encode_image=_encode_image, _make_wrapper=_make_wrapper, _make_outer=_make_outer,
     _adapter_block_map=_adapter_block_map, _require_comfyui=_require_comfyui, WRAPPER_KEY=WRAPPER_KEY,
-    mix_apply=_mix_apply, mix_rules=_mix_rules))
+    mix_apply=_mix_apply, mix_rules=_mix_rules, duo_mode=duo_mode, check_duo=check_duo, DUO_MODES=DUO_MODES,
+    TWO_CHARACTERS_TIP=TWO_CHARACTERS_TIP))
 
 
 def _register_routes() -> None:
-    """GET /snapref/adapters: {"adapters": {file: {"modes", "style"} or {"error"}}} for the simple node's Style
-    button. Read-only (safetensors header metadata of the SnapRef files in models/loras); skipped outside ComfyUI."""
+    """GET /snapref/adapters: {"adapters": {file: {"modes", "style", "duo"} or {"error"}}, "two_characters":
+    [mode keys the two-characters check is offered in]} for the simple node's Style button and its check.
+    Read-only (safetensors header metadata of the SnapRef files in models/loras); skipped outside ComfyUI."""
     try:
         from server import PromptServer
         from aiohttp import web
@@ -953,7 +1026,8 @@ def _register_routes() -> None:
     @instance.routes.get("/snapref/adapters")
     async def snapref_adapters(request):
         return web.json_response({"adapters": _adapter_info.describe(
-            _simple.snapref_files(), lambda name: folder_paths.get_full_path("loras", name))})
+            _simple.snapref_files(), lambda name: folder_paths.get_full_path("loras", name)),
+            "two_characters": list(TWO_CHARACTER_MODES)})
 
 
 def _loaded_elsewhere() -> str | None:

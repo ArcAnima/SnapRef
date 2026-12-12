@@ -14,6 +14,7 @@ pictures = [(IMAGE [1, H, W, C], mode, strength)]. make_node gives the socket no
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import logging
 from types import SimpleNamespace
@@ -29,6 +30,18 @@ CHARACTER_MODES = {"Character": "char", "Character & Style": "cs"}
 def make_engine(core, rules, attention):
     """core: the SnapRef module (adapters, LoRA hooks, reference encoding, kernels); rules / attention: mix_rules,
     mix_attention."""
+
+    @contextmanager
+    def class_scope(reading: bool):
+        """One row class of a split batch: the attention and its output projection run on these rows only, so a
+        target branch (a 2-character adapter has one on the output projection) follows the class - every row of
+        it reads the pictures, or none - instead of the row list of the whole batch."""
+        saved = core._STATE["reads_ref"], core._STATE["ref_rows"]
+        core._STATE.update(reads_ref=reading, ref_rows=None)
+        try:
+            yield
+        finally:
+            core._STATE.update(reads_ref=saved[0], ref_rows=saved[1])
 
     def install(dm) -> None:
         """A forward patch on every self-attention, on top of the single-mode one; a no-op unless a read is set."""
@@ -48,7 +61,7 @@ def make_engine(core, rules, attention):
                     q, k, v, state.kv[_i], state.classes, _i,
                     plain=lambda a, b, c: _attn.compute_attention(a, b, c, transformer_options=transformer_options),
                     project=lambda out: _attn.output_dropout(_attn.output_proj(out)),
-                    lse=core._lse_attention, masked=core._masked_attention)
+                    lse=core._lse_attention, masked=core._masked_attention, scope=class_scope)
             attn.forward = forward
 
     def set_read(dm, state) -> None:
@@ -142,12 +155,16 @@ def make_engine(core, rules, attention):
         m.add_wrapper_with_key(kinds.OUTER_SAMPLE, core.WRAPPER_KEY, outer)
         return m
 
-    def apply(model, clip, vae, adapter, pictures, fidelity: float = 1.0):
+    def apply(model, clip, vae, adapter, pictures, fidelity: float = 1.0, two_characters: bool = False):
         """pictures: [(IMAGE [1, H, W, C], mode, strength)], strength linear (1 = as trained). fidelity as on the
-        simple node: below 1 the negative branch reads every picture too, weighted (1 - fidelity)."""
+        simple node: below 1 the negative branch reads every picture too, weighted (1 - fidelity). two_characters:
+        every character picture (cs / char) is a different character, two at most, read with the adapter's
+        2-character branches; the style pictures are read as before."""
         pictures = rules.pictures(pictures)
         if not pictures:
             return model
+        if two_characters:
+            pictures = core.duo_pictures(pictures)
         path = folder_paths.get_full_path_or_raise("loras", adapter)
         if path not in core._adapters:
             core._adapters[path] = core._Adapter(path)
@@ -169,9 +186,11 @@ def make_engine(core, rules, attention):
         blocks = len(dm.blocks)
         logging.info(f"[SnapRef Mix] {adapter}: " + ", ".join(
             f"{w}x{h} {mode} {strength:g}" + (f" (from block {rules.first_block(mode, blocks)})" if mode == "style" else "")
-            for (w, h), mode, strength in zip(sizes, modes, weights)) + f", fidelity {fidelity:g}")
+            for (w, h), mode, strength in zip(sizes, modes, weights)) + f", fidelity {fidelity:g}"
+            + (", two characters" if two_characters else ""))
         return attach(model, wrapper, outer)
 
+    apply.install, apply.set_read, apply.class_scope = install, set_read, class_scope   # the engine's parts, for tests
     return apply
 
 
@@ -202,10 +221,16 @@ def make_node(adapter_files, apply):
                                                   "freely (e.g. to change the outfit)"}),
             }, "optional": {
                 "character": ("IMAGE", {"tooltip": "a picture of the character. Write only the scene in the prompt"}),
-                "character_2": ("IMAGE", {"tooltip": "another picture of the SAME character (e.g. full body)"}),
+                "character_2": ("IMAGE", {"tooltip": "another picture of the SAME character (e.g. full body); with "
+                                                     "two_characters on, the second character"}),
                 "style": ("IMAGE", {"tooltip": "a picture in the art style you want; its character is not taken. "
                                                "Without a character picture, write the character in the prompt"}),
                 "style_2": ("IMAGE", {"tooltip": "another picture in the same art style"}),
+                # last on purpose: a new input before the others would shift the saved values of older workflows
+                "two_characters": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "on: character and character_2 are two DIFFERENT characters (one picture each). Needs "
+                               "an adapter with a 2-character branch (SnapRef v3 or later)"}),
             }}
 
         RETURN_TYPES = ("MODEL",)
@@ -216,13 +241,15 @@ def make_node(adapter_files, apply):
                        "Write only the scene in the prompt.")
 
         def apply(self, model, clip, vae, adapter, character_mode, character_strength, style_strength, fidelity,
-                  character=None, character_2=None, style=None, style_2=None):
+                  character=None, character_2=None, style=None, style_2=None, two_characters=False):
             sides = (((character, character_2), CHARACTER_MODES[character_mode], character_strength),
                      ((style, style_2), "style", style_strength))
             pictures = [(image[i:i + 1], mode, float(strength)) for images, mode, strength in sides
                         for image in images if image is not None for i in range(image.shape[0])]
             if not pictures:
                 return (model,)
+            if two_characters:
+                return (apply(model, clip, vae, adapter, pictures, float(fidelity), two_characters=True),)
             return (apply(model, clip, vae, adapter, pictures, float(fidelity)),)
 
     return SnapRefMixSockets

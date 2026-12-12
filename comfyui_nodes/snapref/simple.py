@@ -1,6 +1,7 @@
 """SnapRef (simple node): up to eight pictures of a character (Style mode: of an art style), Mode, Strength, Fidelity.
 Everything else at the trained defaults; the full set of inputs is on SnapRef (Advanced) in __init__.py.
-Mode Mix: every picture has its own mode (mix_roles), so a character picture and a style picture work together (mix.py)."""
+Mode Mix: every picture has its own mode (mix_roles), so a character picture and a style picture work together (mix.py).
+two_characters: every character picture is a different character, two at most (an adapter with a 2-character branch)."""
 from __future__ import annotations
 
 import logging
@@ -90,6 +91,8 @@ def make_simple_node(core):
             inputs["optional"]["mix_roles"] = ("STRING", {
                 "default": "", "tooltip": "Mix only: the mode of every picture, in order, e.g. \"char,style\" (cs, char "
                                           "or style). Empty: the first picture is the character, the others the style"})
+            inputs["optional"]["two_characters"] = ("BOOLEAN", {
+                "default": False, "tooltip": getattr(core, "TWO_CHARACTERS_TIP", "every picture is a different character")})
             return inputs
 
         RETURN_TYPES = ("MODEL",)
@@ -119,18 +122,22 @@ def make_simple_node(core):
             pairs = [(reference, strength), (reference_2, strength_2)]
             pairs.extend((kw.get(f"reference_{i}", "none"), kw.get(f"strength_{i}", 1.0))
                          for i in range(3, MAX_REFERENCES + 1))
+            duo = bool(kw.get("two_characters", False))
             if MODES[mode] == "mix":   # every picture in the mode of its slot, read by the Mix engine (mix.py)
                 roles = core.mix_rules.parse_roles(kw.get("mix_roles", ""), MAX_REFERENCES)
                 pictures = [(load_input_image(name), roles[i], float(w)) for i, (name, w) in enumerate(pairs)
                             if name and name != "none" and w > 0]
                 if not pictures:
                     return (model,)
+                if duo:
+                    return (core.mix_apply(model, clip, vae, adapter, pictures, float(fidelity), two_characters=True),)
                 return (core.mix_apply(model, clip, vae, adapter, pictures, float(fidelity)),)
+            key = core.duo_mode(MODES[mode]) if duo else MODES[mode]   # Style reads no character: unchanged
             path = folder_paths.get_full_path_or_raise("loras", adapter)
             if path not in core._adapters:
                 core._adapters[path] = core._Adapter(path)
             ad = core._adapters[path]
-            ad.check_mode(MODES[mode], adapter)   # style needs a style branch: say so before loading any picture
+            ad.check_mode(key, adapter)   # style / two characters need their branch: say so before loading any picture
             refs, weights = [], []
             for name, w in pairs:
                 if name and name != "none" and w > 0:
@@ -138,6 +145,8 @@ def make_simple_node(core):
                     weights.append(float(w))
             if not refs:
                 return (model,)
+            if key != MODES[mode]:
+                core.check_duo(len(refs), MODES[mode])
             dm = model.get_model_object("diffusion_model")
             core._adapter_block_map(ad.block_indices, dm)
             getattr(core, "_require_comfyui", lambda _dm: None)(dm)
@@ -147,12 +156,13 @@ def make_simple_node(core):
             uncond_bias = None if fidelity >= 1.0 else math.log(max(1.0 - float(fidelity), 1e-6))
             m = model.clone()
             m.add_wrapper_with_key(comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL, core.WRAPPER_KEY,
-                                   core._make_wrapper(ad, latents, cond, MODES[mode], False, 0.0, weights, uncond_bias))
+                                   core._make_wrapper(ad, latents, cond, key, False, 0.0, weights, uncond_bias))
             wr = m.wrappers[comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL]
             m.wrappers[comfy.patcher_extension.WrappersMP.DIFFUSION_MODEL] = {core.WRAPPER_KEY: wr.pop(core.WRAPPER_KEY), **wr}
             if hasattr(core, "_make_outer"):   # parks the reference K/V on the CPU after each sampling run
                 m.add_wrapper_with_key(comfy.patcher_extension.WrappersMP.OUTER_SAMPLE, core.WRAPPER_KEY, core._make_outer(ad))
-            logging.info(f"[SnapRef] {adapter}: {len(refs)} picture(s), {mode}, strength {weights}, fidelity {fidelity}")
+            logging.info(f"[SnapRef] {adapter}: {len(refs)} picture(s), {mode}{', two characters' if key != MODES[mode] else ''}, "
+                         f"strength {weights}, fidelity {fidelity}")
             return (m,)
 
     return SnapRefSimple

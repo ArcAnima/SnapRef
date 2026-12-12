@@ -16,6 +16,7 @@ A picture before its first block is not part of the call.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 
 import torch
@@ -44,14 +45,19 @@ def make_classes(planned, spans, firsts, batch: int, device) -> list:
             for rows, groups in planned]
 
 
-def read(q, k_t, v_t, kv_ref, classes, block: int, *, plain, project, lse, masked):
-    """q, k_t, v_t [B, S, H, D]; kv_ref = (k, v) [1, N, H, D] of every picture -> the block's attention output."""
+def read(q, k_t, v_t, kv_ref, classes, block: int, *, plain, project, lse, masked, scope=None):
+    """q, k_t, v_t [B, S, H, D]; kv_ref = (k, v) [1, N, H, D] of every picture -> the block's attention output.
+
+    scope(reading) -> context manager, entered around every class that is computed on its own rows only: plain and
+    project then see a part of the batch, all of whose rows read the pictures (reading) or none. The caller uses
+    it to switch the row-dependent state (the target branches of the LoRA hooks) to that part."""
     out = None
     for c in classes:
         if c.rows is None:
             return _read_rows(q, k_t, v_t, kv_ref, [g for g in c.groups if block >= g.first], plain, project, lse, masked)
         qs, ks, vs = (t.index_select(0, c.rows) for t in (q, k_t, v_t))
-        res = _read_rows(qs, ks, vs, kv_ref, [g for g in c.groups if block >= g.first], plain, project, lse, masked)
+        with (scope(bool(c.groups)) if scope is not None else nullcontext()):
+            res = _read_rows(qs, ks, vs, kv_ref, [g for g in c.groups if block >= g.first], plain, project, lse, masked)
         if out is None:
             out = res.new_empty(q.shape[0], *res.shape[1:])
         out.index_copy_(0, c.rows, res)

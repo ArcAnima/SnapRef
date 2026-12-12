@@ -118,6 +118,22 @@ class ReadTests(unittest.TestCase):
         out = self.read([RowClass(rows(0, 1), [group(0, 0.5), group(1, -0.3)]), RowClass(rows(2, 3), [])], lse=no_lse)
         self.close(out, {0: {0: 0.5, 1: -0.3}, 1: {0: 0.5, 1: -0.3}})
 
+    def test_a_class_computed_on_its_own_rows_tells_the_caller_whether_it_reads(self):
+        from contextlib import contextmanager
+        seen = []
+
+        @contextmanager
+        def scope(reading):
+            seen.append(("in", reading))
+            yield
+            seen.append(("out", reading))
+
+        self.read([RowClass(rows(0, 1), [group(0, bias=0.0)]), RowClass(rows(2, 3), [])], scope=scope)
+        self.assertEqual(seen, [("in", True), ("out", True), ("in", False), ("out", False)])
+        seen.clear()
+        self.read([RowClass(None, [group(0, bias=0.0)])], scope=scope)   # one class for the whole batch: nothing to switch
+        self.assertEqual(seen, [])
+
     def test_the_result_goes_through_the_output_projection_once(self):
         classes = [RowClass(rows(0, 1), [group(0, bias=0.5)]), RowClass(rows(2, 3), [])]
         out = self.read(classes, plain=lambda q, k, v: plain(q, k, v) * 2.0, project=lambda x: x * 2.0)

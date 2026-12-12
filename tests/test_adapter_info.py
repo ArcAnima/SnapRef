@@ -58,9 +58,9 @@ class AdapterInfoTests(unittest.TestCase):
         self.write("snapref_modes_only.safetensors", {**V2A_META, "modes": ["cs", "char", "style"]})
         names = ["snapref_v2s_pre.safetensors", "snapref_v2a.safetensors", "snapref_modes_only.safetensors"]
         self.assertEqual(info.describe(names, self.resolve), {
-            "snapref_v2s_pre.safetensors": {"modes": ["cs", "char", "style"], "style": True},
-            "snapref_v2a.safetensors": {"modes": ["cs", "char"], "style": False},
-            "snapref_modes_only.safetensors": {"modes": ["cs", "char", "style"], "style": False},
+            "snapref_v2s_pre.safetensors": {"modes": ["cs", "char", "style"], "style": True, "duo": False},
+            "snapref_v2a.safetensors": {"modes": ["cs", "char"], "style": False, "duo": False},
+            "snapref_modes_only.safetensors": {"modes": ["cs", "char", "style"], "style": False, "duo": False},
         })
         self.assertEqual(info.read_meta(str(self.dir / "snapref_v2s_pre.safetensors")), STYLE_META)
 
@@ -68,8 +68,8 @@ class AdapterInfoTests(unittest.TestCase):
         self.write("snapref_v1a.safetensors", {"format": "anima_ref_kv/1"})
         self.write("snapref_bare.safetensors", None)
         out = info.describe(["snapref_v1a.safetensors", "snapref_bare.safetensors"], self.resolve)
-        self.assertEqual(out["snapref_v1a.safetensors"], {"modes": ["cs"], "style": False})
-        self.assertEqual(out["snapref_bare.safetensors"], {"modes": ["cs"], "style": False})
+        self.assertEqual(out["snapref_v1a.safetensors"], {"modes": ["cs"], "style": False, "duo": False})
+        self.assertEqual(out["snapref_bare.safetensors"], {"modes": ["cs"], "style": False, "duo": False})
 
     def test_unreadable_file_is_reported_not_raised(self):
         good = self.write("snapref_v2s_pre.safetensors", STYLE_META)
@@ -102,7 +102,7 @@ class AdapterInfoTests(unittest.TestCase):
             os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))
             out = info.describe(["snapref_v2s_pre.safetensors"], self.resolve)
         self.assertEqual(len(reads), 2)
-        self.assertEqual(out["snapref_v2s_pre.safetensors"], {"modes": ["cs", "char"], "style": False})
+        self.assertEqual(out["snapref_v2s_pre.safetensors"], {"modes": ["cs", "char"], "style": False, "duo": False})
 
     def test_errors_are_not_cached(self):
         (self.dir / "snapref_v2s_pre.safetensors").write_bytes(b"")

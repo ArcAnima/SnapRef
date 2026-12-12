@@ -229,3 +229,85 @@ test('the role switch and the wider Mix cards are styled', () => {
   assert.match(source, /\.sr-role\[hidden\]/);
   assert.match(source, /\.sr-panel\[data-mode="mix"\] \.sr-cards \{/);
 });
+
+const duoFns = () => vm.runInNewContext(`${topLevel('modeCopy')}${topLevel('duoSupport')}${topLevel('duoModes')}${topLevel('duoCheck')}`
+  + `${topLevel('pickDuo')}${topLevel('duoCopy')}${topLevel('duoPrompt')}${topLevel('duoNotice')}`
+  + '({ modeCopy, duoSupport, duoModes, duoCheck, pickDuo, duoCopy, duoPrompt, duoNotice })');
+
+test('Two characters: the adapter table says which files have the branch', () => {
+  const { duoSupport, duoModes } = duoFns();
+  const info = { adapters: { 'v3.safetensors': { modes: ['cs', 'char', 'duo'], style: false, duo: true },
+    'v2a.safetensors': { modes: ['cs', 'char'], style: false, duo: false }, 'old.safetensors': { modes: ['cs'], style: false },
+    'bad.safetensors': { error: 'x' } }, two_characters: ['cs'] };
+  assert.equal(duoSupport(info, 'v3.safetensors'), true);
+  assert.equal(duoSupport(info, 'v2a.safetensors'), false);
+  for (const name of ['old.safetensors', 'bad.safetensors', 'missing.safetensors']) assert.equal(duoSupport(info, name), null);
+  assert.equal(duoSupport(null, 'v3.safetensors'), null);
+  assert.deepEqual([...duoModes(info)], ['cs']);
+  assert.deepEqual([...duoModes(null)], ['cs', 'char', 'mix']);   // an older server: every character mode
+});
+
+test('Two characters: dimmed in Style, in a mode it is not offered in, and without the branch', () => {
+  const { duoCheck, pickDuo } = duoFns();
+  const all = ['cs', 'char', 'mix'];
+  for (const mode of ['Character & Style', 'Character', 'Mix']) {
+    assert.equal(duoCheck(mode, true, true, all).dis, false);
+    assert.equal(duoCheck(mode, false, null, all).dis, false);   // unknown adapter: usable, the node reports problems
+    assert.equal(duoCheck(mode, true, false, all).dis, true);
+    assert.match(duoCheck(mode, true, false, all).title, /no 2-character branch/);
+    assert.equal(duoCheck(mode, false, false, all).note, 'this adapter has no 2-character branch');   // the reason, in sight
+    assert.equal(duoCheck(mode, false, true, all).note, 'every picture is a different character');
+  }
+  assert.equal(duoCheck('Style', false, true, all).note, 'not used in Style');
+  assert.equal(duoCheck('Character', false, true, ['cs']).note, 'not available in Character');
+  assert.equal(duoCheck('Style', true, true, all).dis, true);
+  assert.equal(duoCheck('Character', true, true, ['cs']).dis, true);
+  assert.match(duoCheck('Character', true, true, ['cs']).title, /not available in Character/);
+  assert.equal(duoCheck('Character & Style', true, true, ['cs']).on, true);   // the saved value is shown as it is
+  assert.equal(pickDuo(false, false), true);
+  assert.equal(pickDuo(true, false), false);
+  assert.equal(pickDuo(false, true), false);   // a dimmed check cannot be turned on
+  assert.equal(pickDuo(true, true), false);    // but it can be turned off
+});
+
+test('Two characters: the cards and the prompt line say what to give', () => {
+  const { modeCopy, duoCopy, duoPrompt } = duoFns();
+  const cs = duoCopy(modeCopy('Character & Style'), true);
+  assert.equal(cs.tag, 'CHARACTER');
+  assert.equal(cs.emptyN, 'optional · the other character');
+  assert.equal(duoCopy(modeCopy('Character & Style'), false).emptyN, 'optional · same character');
+  assert.equal(duoCopy(modeCopy('Style'), true).tag, 'STYLE');   // style pictures stay what they are
+  assert.equal(duoPrompt(0, 'Write only the scene'), null);
+  assert.match(duoPrompt(1, 'Write only the scene'), /Describe the OTHER character/);
+  assert.match(duoPrompt(2, 'Write only the scene'), /^Write only the scene · keep the people tag/);
+});
+
+test('Two characters: a warning for what cannot work', () => {
+  const { duoNotice } = duoFns();
+  const all = ['cs', 'char', 'mix'];
+  assert.equal(duoNotice('Character & Style', false, false, all, 5), '');
+  assert.equal(duoNotice('Character & Style', true, true, all, 2), '');
+  assert.equal(duoNotice('Style', true, false, all, 5), '');
+  assert.match(duoNotice('Character & Style', true, false, all, 1), /no 2-character branch/);
+  assert.match(duoNotice('Character', true, true, ['cs'], 1), /not available in Character/);
+  assert.match(duoNotice('Mix', true, true, all, 3), /one picture per character, two at most/);
+});
+
+test('Two characters: the check is a hidden widget drawn in the panel', () => {
+  assert.match(source, /"mix_roles", "two_characters"\];/);
+  assert.match(source, /\.sr-duo \{/);
+  assert.match(source, /\.sr-duo\.dis span \{ color: #ffb454; \}/);   // a dimmed check says why, readably
+  assert.match(source, /duoLabel\.textContent = state\.note;/);
+  assert.match(source, /foot\.append\(duo, fid\.el, hint, promptLine, warn\);/);
+});
+
+test('Two characters: a workflow saved before the check opens with it off', () => {
+  const savedDuo = vm.runInNewContext(`(${topLevel('savedDuo')})`);
+  assert.equal(savedDuo('image'), false);   // saved by the Mix node: the upload widget's value sits in this place
+  assert.equal(savedDuo(''), false);        // saved before Mix
+  assert.equal(savedDuo(undefined), false);
+  assert.equal(savedDuo(false), false);
+  assert.equal(savedDuo(true), true);
+  // the node applies it when a workflow is loaded
+  assert.match(source, /if \(duoW\) duoW\.value = savedDuo\(duoW\.value\);/);
+});

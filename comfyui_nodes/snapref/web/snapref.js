@@ -6,6 +6,9 @@
 //   an adapter that GET /snapref/adapters reports without a style branch (a saved Style value is kept, with a warning).
 // - Mix: every card has its own mode (C&S / Char / Style), kept in the hidden mix_roles text ("char,style,..."),
 //   so a character picture and a style picture work in one generation. Mix is dimmed like Style.
+// - Two characters: one check under the cards (the hidden two_characters toggle). On, every character picture is a
+//   different character, two at most. Dimmed in Style, in a mode the node does not offer it in, and for an adapter
+//   that GET /snapref/adapters reports without a 2-character branch (a saved value is kept, with a warning).
 // SnapRef (Mix), the socket node: coloured character / style sockets and a strip that says what is connected.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
@@ -13,9 +16,9 @@ import { api } from "../../scripts/api.js";
 const NODE = "SnapRefSimple";
 const MIX_NODE = "SnapRefMixSockets";
 const MIX_ROW = 34;      // extra height of a card row in Mix (the role switch)
-const PANEL_MIN = 380;   // smallest panel height (px); the panel grows with the node
+const PANEL_MIN = 408;   // smallest panel height (px); the panel grows with the node
 const MAX_REFERENCES = 8;
-const HIDDEN = ["reference", "reference_2", "strength", "strength_2", "mode", "fidelity", "upload", "image_upload", "mix_roles"];
+const HIDDEN = ["reference", "reference_2", "strength", "strength_2", "mode", "fidelity", "upload", "image_upload", "mix_roles", "two_characters"];
 for (let i = 3; i <= MAX_REFERENCES; i++) HIDDEN.push(`reference_${i}`, `strength_${i}`);
 
 async function uploadFile(file) {
@@ -108,8 +111,8 @@ function roleRank(roles, slot) {
 }
 
 // What a card says in Mix for its role: the colour of the mode of the same name, the switch label, the card labels.
-function roleCopy(role) {
-  const same = "optional · same character";
+function roleCopy(role, duo = false) {
+  const same = duo ? "optional · the other character" : "optional · same character";
   const all = {
     cs: { key: "cs", short: "C&S", accent: "#ff6b35", tag: "CHARACTER", empty: "Character picture", more: same,
       title: "Character & Style: the character with this picture's own look" },
@@ -170,6 +173,77 @@ function pickMode(current, clicked, support) {
 function modeButton(mode, current, support) {
   const dis = (mode === "Style" || mode === "Mix") && support === false;
   return { on: mode === current, dis, title: dis ? `${mode} needs an adapter with a style branch (e.g. snapref_v2s_pre)` : "" };
+}
+
+// Does this adapter have a 2-character branch? true / false from GET /snapref/adapters ({adapters: {file: {duo}}});
+// null when unknown, as styleSupport.
+function duoSupport(info, adapter) {
+  if (!info || typeof info !== "object") return null;
+  const table = info.adapters && typeof info.adapters === "object" ? info.adapters : info;
+  const entry = Object.prototype.hasOwnProperty.call(table, adapter) ? table[adapter] : null;
+  if (!entry || typeof entry !== "object" || entry.error || typeof entry.duo !== "boolean") return null;
+  return entry.duo;
+}
+
+// The mode keys the Two characters check works in: the list GET /snapref/adapters sends (two_characters); every
+// mode that reads a character when it sends none.
+function duoModes(info) {
+  return info && Array.isArray(info.two_characters) ? info.two_characters : ["cs", "char", "mix"];
+}
+
+// The Two characters check in this mode: on = the saved value; dimmed where it does nothing or cannot work. note is
+// the text next to the check: what it does, or, when it is dimmed, why (visible without hovering).
+function duoCheck(mode, on, support, modes) {
+  const key = modeCopy(mode).key;
+  let dis = false;
+  let note = "every picture is a different character";
+  let title = "On: every picture is a different character, two at most (off: every picture is the same character). "
+    + "With one picture, describe the other character in the prompt.";
+  if (key === "style") { dis = true; note = "not used in Style"; title = "Style takes no character from the pictures"; }
+  else if (!modes.includes(key)) { dis = true; note = `not available in ${mode}`; title = `Two characters is not available in ${mode}`; }
+  else if (support === false) {
+    dis = true;
+    note = "this adapter has no 2-character branch";
+    title = "This adapter has no 2-character branch. Choose an adapter that has one (SnapRef v3 and later).";
+  }
+  return { on: !!on, dis, title, note };
+}
+
+// A click on the check: a dimmed check can only be turned off.
+function pickDuo(on, dis) {
+  return dis ? false : !on;
+}
+
+// The check as a workflow saved it. A workflow saved before the check existed carries another widget's value in its
+// place (the upload widget's "image"), which would read as on: only a saved true is on.
+function savedDuo(value) {
+  return value === true;
+}
+
+// Card labels with the check on: the pictures are two characters, not one.
+function duoCopy(copy, on) {
+  if (!on || (copy.key !== "cs" && copy.key !== "char")) return copy;
+  return { ...copy, tag: "CHARACTER", emptyN: "optional · the other character",
+    prompt: copy.key === "cs" ? "Write only the scene" : "Write the scene · add artist tags for the style" };
+}
+
+// The prompt line with the check on, from the number of character pictures: with one, the prompt describes the
+// other character (as trained). null = the check changes nothing (no character picture).
+function duoPrompt(characters, base) {
+  if (characters < 1) return null;
+  if (characters === 1) return "Describe the OTHER character, then the scene · keep the people tag (e.g. 1girl, 1boy)";
+  return `${base} · keep the people tag (e.g. 2girls)`;
+}
+
+// The warning with the check on: a mode or an adapter it cannot work with, or more than two character pictures.
+function duoNotice(mode, on, support, modes, characters) {
+  if (!on) return "";
+  const key = modeCopy(mode).key;
+  if (key === "style") return "";
+  if (!modes.includes(key)) return `Two characters is not available in ${mode}. Turn it off, or use Character & Style.`;
+  if (support === false) return "This adapter has no 2-character branch. Choose a SnapRef v3 adapter or turn Two characters off.";
+  if (characters > 2) return "Two characters: one picture per character, two at most.";
+  return "";
 }
 
 async function fetchAdapterInfo() {
@@ -258,6 +332,14 @@ function css() {
   .sr-prompt b { color: var(--sr-accent); font-weight: 700; margin-right: 6px; }
   .sr-warn { color: #ffb454; font-size: 11px; font-weight: 600; margin-top: 4px; }
   .sr-warn[hidden] { display: none; }
+  .sr-duo { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0 0 10px; padding: 0; border: 0;
+    background: none; color: #c9ccd3; font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+  .sr-duo i { flex: 0 0 16px; width: 16px; height: 16px; border: 1px solid #4a4f5c; border-radius: 4px; box-sizing: border-box; }
+  .sr-duo.on i { background: var(--sr-accent); border-color: var(--sr-accent); box-shadow: inset 0 0 0 3px #1d1f25; }
+  .sr-duo span { color: var(--sr-dim); font-weight: 500; }
+  .sr-duo.dis { cursor: default; }
+  .sr-duo.dis i, .sr-duo.dis b { opacity: .4; }
+  .sr-duo.dis span { color: #ffb454; }
   .sr-role { display: grid; flex: 0 0 auto; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding: 3px;
     background: var(--sr-card); border: 1px solid var(--sr-line); border-radius: 8px; }
   .sr-role[hidden] { display: none; }
@@ -335,7 +417,7 @@ function picture(node, slot, w, remove, copy, mix) {
 
   const render = () => {
     const url = viewUrl(w.name?.value);
-    const role = mix?.on() ? roleCopy(mix.role(slot)) : null;   // Mix: the card has its own mode, colour and labels
+    const role = mix?.on() ? roleCopy(mix.role(slot), mix.duo?.()) : null;   // Mix: the card has its own mode, colour and labels
     const c = role ? { tag: role.tag, empty1: role.empty, emptyN: role.more } : copy();
     const n = role ? mix.rank(slot) : slot;   // the number on the card
     if (role) card.style.setProperty("--sr-accent", role.accent);
@@ -520,7 +602,11 @@ app.registerExtension({
       }));
       const rolesW = W("mix_roles");   // "char,style,...": the mode of every slot in Mix
       const roles = () => parseRoles(rolesW?.value, MAX_REFERENCES);
+      const duoW = W("two_characters");   // the Two characters check (absent on an older node)
+      const duoState = () => duoCheck(modeW?.value, duoW?.value, duoSupport(adapterInfo, adapterW?.value), duoModes(adapterInfo));
+      const duoOn = () => { const state = duoState(); return state.on && !state.dis; };
       const mix = {
+        duo: duoOn,
         on: () => !!rolesW && modeW?.value === "Mix",
         role: (slot) => roles()[slot - 1],
         rank: (slot) => roleRank(roles(), slot),
@@ -548,7 +634,7 @@ app.registerExtension({
         syncAll();
         node.setDirtyCanvas(true, true);
       };
-      const pictures = refWidgets.map((w, i) => picture(node, i + 1, w, remove, () => modeCopy(modeW?.value), mix));
+      const pictures = refWidgets.map((w, i) => picture(node, i + 1, w, remove, () => duoCopy(modeCopy(modeW?.value), duoOn()), mix));
       node.snaprefCancelUploads = () => pictures.forEach(p => p.invalidateUpload());
       cards.append(...pictures.map(p => p.el));
       const add = document.createElement("button");
@@ -569,6 +655,23 @@ app.registerExtension({
 
       const foot = document.createElement("div");
       foot.className = "sr-foot";
+      const duo = document.createElement("button");
+      duo.className = "sr-duo";
+      duo.setAttribute("role", "checkbox");
+      const duoLabel = document.createElement("span");
+      const duoName = document.createElement("b");
+      duoName.textContent = "Two characters";
+      duo.append(document.createElement("i"), duoName, duoLabel);
+      duo.hidden = !duoW;
+      duo.addEventListener("pointerdown", (e) => e.stopPropagation());
+      duo.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!duoW) return;
+        const next = pickDuo(!!duoW.value, duoState().dis);
+        if (next !== !!duoW.value) { duoW.value = next; duoW.callback?.(next); }
+        syncPanel(false);
+        node.setDirtyCanvas(true, true);
+      });
       const fidW = W("fidelity");
       const fid = slider("Fidelity", 0, 1, 0.05, () => fidW?.value ?? 1, (v) => { fidW.value = v; node.setDirtyCanvas(true, true); });
       const hint = document.createElement("div");
@@ -583,7 +686,7 @@ app.registerExtension({
       warn.className = "sr-warn";
       warn.setAttribute("role", "status");
       warn.hidden = true;
-      foot.append(fid.el, hint, promptLine, warn);
+      foot.append(duo, fid.el, hint, promptLine, warn);
 
       panel.append(modebar, cards, foot);
       let rows = 1;
@@ -632,8 +735,20 @@ app.registerExtension({
           b.title = state.title;
         });
         hint.textContent = copy.fidelity;
-        promptText.textContent = mix.on() ? mixPrompt(roles(), refWidgets.map((w) => !!viewUrl(w.name?.value))) : copy.prompt;
-        warn.textContent = modeNotice(mode, s);
+        const filled = refWidgets.map((w) => !!viewUrl(w.name?.value));
+        const base = mix.on() ? mixPrompt(roles(), filled) : copy.prompt;
+        // character pictures: every picture, in Mix those whose role is not style
+        const characters = filled.filter((f, i) => f && (!mix.on() || roles()[i] !== "style")).length;
+        const state = duoState();
+        duo.classList.toggle("on", state.on);
+        duo.classList.toggle("dis", state.dis);
+        duo.setAttribute("aria-checked", String(state.on));
+        duo.setAttribute("aria-disabled", String(state.dis));
+        duo.title = state.title;
+        duoLabel.textContent = state.note;   // dimmed: the reason, in the warning colour
+        promptText.textContent = (duoOn() && duoPrompt(characters, base)) || base;
+        warn.textContent = modeNotice(mode, s)
+          || duoNotice(mode, !!duoW?.value, duoSupport(adapterInfo, adapterW?.value), duoModes(adapterInfo), characters);
         warn.hidden = !warn.textContent;
       };
       const syncPanel = (resize = true) => { syncAll(resize); syncMode(); };
@@ -701,6 +816,9 @@ app.registerExtension({
       // a workflow saved before Mix carries another widget's value here; keep one valid mode per slot
       const rolesW = this.widgets?.find(w => w.name === "mix_roles");
       if (rolesW) rolesW.value = parseRoles(rolesW.value, MAX_REFERENCES).join(",");
+      // and a workflow saved before the Two characters check carries the upload widget's value there
+      const duoW = this.widgets?.find(w => w.name === "two_characters");
+      if (duoW) duoW.value = savedDuo(duoW.value);
       this.snaprefSync?.(false);
       return r;
     };
