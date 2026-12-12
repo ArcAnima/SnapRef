@@ -81,17 +81,28 @@ def make_engine(core, rules, attention):
         key_digest = digest(latents, cond, modes)
 
         def encode(dm, x):
+            core._make_room(dm, x.device, core._estimate_kv_bytes(dm, latents, x.dtype))
             cross, meta = cond
             ids, tw = meta.get("t5xxl_ids"), meta.get("t5xxl_weights")
             context = dm.preprocess_text_embeds(
                 cross.to(x.device, x.dtype), None if ids is None else ids.unsqueeze(0).to(x.device),
                 None if tw is None else tw.unsqueeze(0).unsqueeze(-1).to(x.device, x.dtype))
-            with core._reference_context(dm):
-                records = [core._encode_reference(ad, dm, latent.to(x.device, x.dtype), context, tuple(x.shape[-2:]), mode)
-                           for latent, mode in zip(latents, modes)]
+            firsts = [rules.first_block(mode, len(dm.blocks)) for mode in modes]
+            # Suffix-min keeps prefix spans aligned when a later picture starts earlier (e.g. [style, char]),
+            # while trailing style pictures (the standard [char, style] order) skip storing unread early blocks.
+            record_froms = [min(firsts[i:]) for i in range(len(firsts))]
+            try:
+                with core._reference_context(dm):
+                    records = [core._encode_reference(ad, dm, latent.to(x.device, x.dtype), context,
+                                                      tuple(x.shape[-2:]), mode, record_from=rf)
+                               for latent, mode, rf in zip(latents, modes, record_froms)]
+            finally:
+                if hasattr(ad, "release_ref_cast"):
+                    ad.release_ref_cast()
             spans, start = [], 0
-            for record in records:
-                n = record[0][0].shape[1]
+            for record, rf in zip(records, record_froms):
+                first_kv = record[rf] if rf < len(record) and record[rf] is not None else next(b for b in record if b is not None)
+                n = first_kv[0].shape[1]
                 spans.append((start, start + n))
                 start += n
             return core._concat_kv(records), spans
@@ -119,24 +130,25 @@ def make_engine(core, rules, attention):
             ad.install(dm)
             install(dm)
             options = kwargs.get("transformer_options", {})
-            kv, spans = cached(dm, x)
-            flags = options.get("cond_or_uncond") or [0]
-            planned = rules.row_classes(weights, flags, x.shape[0] // len(flags), negative, off=bool(options.get(core.NO_REF_KEY)))
-            firsts = [rules.first_block(mode, len(dm.blocks)) for mode in modes]
-            reading = sorted(row for rows, groups in planned if groups for row in rows)
-            read_modes = {modes[i] for _, groups in planned for i, _ in groups}
-            branches = tuple(dict.fromkeys(b for mode in modes if mode in read_modes for b in ad.branches_for(mode)))
-            state = SimpleNamespace(kv=kv, classes=attention.make_classes(planned, spans, firsts, x.shape[0], x.device))
-            core._set_attn_state(dm, None)
-            # the target LoRA is on in every target forward; a target branch only in the rows that read its picture
-            core._STATE.update(core._IDLE, adapter=ad, stream="tgt", branches=branches, reads_ref=bool(reading),
-                               ref_rows=None if len(reading) == x.shape[0] else reading)
-            set_read(dm, state)
-            try:
-                return executor(x, timesteps, context, fps, padding_mask, **kwargs)
-            finally:
-                set_read(dm, None)
-                core._STATE.update(core._IDLE)
+            with core._in_use():
+                kv, spans = cached(dm, x)
+                flags = options.get("cond_or_uncond") or [0]
+                planned = rules.row_classes(weights, flags, x.shape[0] // len(flags), negative, off=bool(options.get(core.NO_REF_KEY)))
+                firsts = [rules.first_block(mode, len(dm.blocks)) for mode in modes]
+                reading = sorted(row for rows, groups in planned if groups for row in rows)
+                read_modes = {modes[i] for _, groups in planned for i, _ in groups}
+                branches = tuple(dict.fromkeys(b for mode in modes if mode in read_modes for b in ad.branches_for(mode)))
+                state = SimpleNamespace(kv=kv, classes=attention.make_classes(planned, spans, firsts, x.shape[0], x.device))
+                core._set_attn_state(dm, None)
+                # the target LoRA is on in every target forward; a target branch only in the rows that read its picture
+                core._STATE.update(core._IDLE, adapter=ad, stream="tgt", branches=branches, reads_ref=bool(reading),
+                                   ref_rows=None if len(reading) == x.shape[0] else reading)
+                set_read(dm, state)
+                try:
+                    return executor(x, timesteps, context, fps, padding_mask, **kwargs)
+                finally:
+                    set_read(dm, None)
+                    core._STATE.update(core._IDLE)
 
         return wrapper, core._make_outer(ad)
 
