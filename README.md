@@ -216,17 +216,21 @@ For v2s, `mode` gains `style`. In `style`, keep `strength` at `0.0` and `ref_cap
 For v3, `two_characters` (off by default) is the last input. On, `image` and `image_2` are two different
 characters: keep `multi_layout` at `separate` and `ref_caption` empty; a third picture is an error.
 
-## Anima-2.9B block routing
+## Anima-2.9B and Anima-3.8B block routing
 
-Both SnapRef nodes automatically recognize a 28-block adapter on Anima-2.9B's known
-40-block depth expansion. Adapter hooks follow the original layers at
-`0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 20, 22, 23, 25, 26, 28, 29, 31, 32, 34, 35, 37, 38, 39`.
-The inserted layers keep their own weights, and reference K/V caches retain all 40
+All SnapRef nodes automatically recognize a 28-block adapter on Anima-2.9B's 40-block depth
+expansion and Anima-3.8B's 52-block depth expansion (as well as a 40-block adapter on 52-block
+Anima-3.8B). Adapter hooks follow the original layers at
+`0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 20, 22, 23, 25, 26, 28, 29, 31, 32, 34, 35, 37, 38, 39`
+on 2.9B and
+`0, 1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25, 26, 29, 30, 33, 34, 37, 38, 41, 42, 45, 46, 49, 50, 51`
+on 3.8B.
+The inserted layers keep their own weights, and reference K/V caches retain all 40 or 52
 actual layer positions. Native layouts keep their original routing. Other block-count
 mismatches raise an error before generation rather than silently using the wrong layers.
 No extra node or setting is needed.
 
-This corrects weight routing; it does not establish reference quality on 2.9B or its
+This corrects weight routing; it does not establish reference quality on 2.9B/3.8B or their
 finetunes, since the adapters were trained on Anima base v1.0. CPU hook, reference-cache,
 and model-reload regressions can be run with `python -m unittest discover -s tests -v`
 (PyTorch and safetensors required, no ComfyUI or checkpoints).
