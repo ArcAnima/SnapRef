@@ -1,3 +1,122 @@
+<a name="snapref-moss"></a>
+<p align="center">
+  <img src="assets/moss-v4/hero.png" width="100%" alt="SnapRef Moss v4 Stable · Penumbra">
+</p>
+
+# SnapRef Moss v4 Stable
+
+**Two portraits, one crew.** On the boat below, one woman takes the tiller and the other pulls the line. Drop both portraits into a single **SnapRef Moss** node in ComfyUI. Use the prompt to direct the action, frame the shot and set the light.
+
+<p align="center">
+  <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/main/snapref_moss_v4.safetensors?download=true"><img src="https://img.shields.io/badge/FP32-2.91_GB-89d8b4?style=flat-square&amp;labelColor=213a32" height="24" alt="Download FP32 · 2.91 GB"></a>
+  <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/main/snapref_moss_v4_fp8.safetensors?download=true"><img src="https://img.shields.io/badge/FP8-740_MB-89d8b4?style=flat-square&amp;labelColor=213a32" height="24" alt="Download FP8 · 740 MB"></a>
+  <a href="comfyui_nodes/snapref_moss"><img src="https://img.shields.io/badge/ComfyUI_Node-314b52?style=flat-square" height="24" alt="ComfyUI node and installation guide"></a>
+  <a href="https://raw.githubusercontent.com/ArcAnima/SnapRef/main/comfyui_nodes/snapref_moss/workflows/snapref_moss_v4.json"><img src="https://img.shields.io/badge/Workflow-314b52?style=flat-square" height="24" alt="Download workflow"></a>
+  <a href="https://ko-fi.com/luis3207"><img src="https://img.shields.io/badge/Support-FF5E5B?style=flat-square&amp;logo=kofi&amp;logoColor=white" height="24" alt="Support SnapRef on Ko-fi"></a>
+  <a href="https://discord.gg/9JfBRpAmPZ"><img src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&amp;logo=discord&amp;logoColor=white" height="24" alt="SnapRef announcements on Discord"></a>
+</p>
+
+[Try the demo](https://huggingface.co/spaces/0ppxnhximxr/snapref-moss-v4) · [Model card](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4) · [Civitai](https://civitai.com/models/3028191/snapref?modelVersionId=3528526) · [Moss quick start](#quick-start-for-snapref-moss) · [Reference modes](#reference-modes) · [Examples](#everyday-scenes) · [SnapRef for Anima](#snapref-for-anima)
+
+<img src="assets/moss-v4/00_gallery.jpg" width="100%" alt="Eight scenes made with SnapRef Moss v4, from a yacht in motion to a night ferry">
+
+**Choose your base first.** This release pairs with [MOSS-Image Base](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base). If you use Anima, jump to [SnapRef v3](#snapref-for-anima). Each family has its own weights and ComfyUI node.
+
+## Quick start for SnapRef Moss
+
+1. Use a ComfyUI build with native MOSS-Image support. We tested the workflow on ComfyUI 0.49.0 with an H100.
+2. Copy [`comfyui_nodes/snapref_moss`](comfyui_nodes/snapref_moss) into `ComfyUI/custom_nodes/` or extract the [v4 node ZIP](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/main/ComfyUI-SnapRef-Moss.zip?download=true) there. Keep only one Moss installation. Cloning the whole repository into `custom_nodes` installs the Anima node. Both nodes can coexist.
+3. Choose **one** v4 adapter and use the paths below. Keep the three base files if you already have them.
+4. Restart ComfyUI, refresh the browser and drag the [starter workflow](https://raw.githubusercontent.com/ArcAnima/SnapRef/main/comfyui_nodes/snapref_moss/workflows/snapref_moss_v4.json) onto the canvas. Select your file in **SnapRef Moss**. The workflow defaults to FP32.
+5. Drop one portrait onto the first card and queue **Winter citrus**. Leave the seed at `471011` and swap the portrait to try the comparison in Figure 02.
+
+| File | Folder inside `ComfyUI/models/` |
+|---|---|
+| [FP32 · 2.91 GB](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/main/snapref_moss_v4.safetensors?download=true) or [FP8 · 740 MB](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/main/snapref_moss_v4_fp8.safetensors?download=true) | `snapref_moss/` |
+| [moss_image_base_bf16.safetensors](https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/diffusion_models/moss_image_base_bf16.safetensors) | `diffusion_models/` |
+| [qwen3.5_9b_bf16.safetensors](https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/text_encoders/qwen3.5_9b_bf16.safetensors) | `text_encoders/` |
+| [flux2-vae_small.safetensors](https://huggingface.co/Comfy-Org/MOSS-Image/resolve/main/vae/flux2-vae_small.safetensors) | `vae/` |
+
+[Node guide](comfyui_nodes/snapref_moss/README.md) · [한국어 안내](comfyui_nodes/snapref_moss/README.ko.md) · [Workflow source](comfyui_nodes/snapref_moss/workflows/snapref_moss_v4.json)
+
+**FP8** saves about 75% of the download. The [bundled node 4.0.1](comfyui_nodes/snapref_moss) restores the matrices to BF16 when it loads them. Use this version for group references. Small details can change at the same seed.
+
+## Reference modes
+
+| Mode | Give the node | Put in the prompt |
+|---|---|---|
+| **Character** | One portrait or several views | The scene, action and any details you want to preserve |
+| **Character & Style** | Pictures that guide both identity and rendering | A new scene for that character |
+| **Style** | Artwork with the linework, lighting or palette you want | The subject, clothing, pose and setting |
+| **Mix** | A role for each card, **Char**, **Style** or **C&S** | A scene that brings those inputs together |
+
+**Same character** combines views of a single subject. Switch to **Separate characters** and give each person one picture for a group of two, three or four. In Mix, **Char** and **C&S** contribute people. A **Style** card only guides the rendering. Eight available card slots include the style inputs.
+
+Start with **Strength** and **Fidelity** at `1.0`. Lower Fidelity a little if the reference outfit keeps returning. In Character & Style or Mix, try **Style share** at `0.5` and adjust toward the character at `0` or the artwork at `1`. For connected image and mask inputs, use **SnapRef Moss (Advanced)**.
+
+## Everyday scenes
+
+### One card per person
+
+Write the head count first. Give each person a place, an action and one distinctive feature. The four-person prompt describes a woman holding a lantern at the upper left, a blonde reaching for a key below her, a redhead at the lower right and a woman in a cap turning the wheel above her.
+
+<img src="assets/moss-v4/04_ensemble.jpg" width="100%" alt="Three printmakers lift a sheet of paper. Four explorers stand on blue steps around a lock.">
+
+Reference order does not lock anyone to a position. Clothing and accessories can move between people, especially in crowded frames. The examples use appearance cues in the prompt as well as pictures.
+
+<details>
+<summary><strong>Two people, four actions</strong> · boat, tram, airport and rehearsal</summary>
+
+<img src="assets/moss-v4/03_duo.jpg" width="100%" alt="Four two-person scenes and the two portraits used in each">
+
+</details>
+
+### Three cards for one person
+
+Turn off **Separate characters**. Each column uses three views of a single outfit. The seed and prompt stay fixed within a row. Compare the sleeve by the train window, then the collar in the aquarium light.
+
+<img src="assets/moss-v4/05_wardrobe.jpg" width="100%" alt="The same person in casual clothes and a uniform, using three references per outfit">
+
+<details>
+<summary><strong>One portrait, different scenes</strong> · workshop, orchard, ferry and roller rink</summary>
+
+<img src="assets/moss-v4/01_character.jpg" width="100%" alt="A ceramic artist and a porcelain swallow over three scenes">
+
+<img src="assets/moss-v4/02_cast.jpg" width="100%" alt="Two portraits take turns in a snowy orchard and on a night ferry. Within each row only the portrait changes.">
+
+<img src="assets/moss-v4/08_rink.jpg" width="100%" alt="A skater opening a roller rink and taking the first lap">
+
+</details>
+
+### One character, a second picture for style
+
+Choose **Mix**. Set the portrait to **Char** and the artwork to **Style**. Both Mix panels use a style share of `0.60`. Look closely at the face outline, the edges of the hair and the light on the cheeks.
+
+<img src="assets/moss-v4/07_mix.jpg" width="100%" alt="The same conductor in Character mode and two Mix runs with different style references">
+
+<details>
+<summary><strong>Style alone</strong> · one potter, two treatments</summary>
+
+The prompt describes the potter and the porcelain hare. Only the Style input changes.
+
+<img src="assets/moss-v4/06_style.jpg" width="100%" alt="Two ways of rendering the same potter, with enlarged details of the glasses and hair">
+
+</details>
+
+[All 21 prompt pairs and settings](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/blob/main/EXAMPLES.md) · [Results without reference thumbnails](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/main/Everyday-results-only.zip?download=true) · [Checksums](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/resolve/main/SHA256SUMS)
+
+**Generation settings** · MOSS-Image Base BF16 · 28 steps · Euler · simple · CFG 4 · denoise 1 · skip-layer guidance on single block 22, start 0, end 1.
+
+The gallery contains selected FP32 renders. We also ran ten configurations with each of the two files on an H100, including a group of four and a two-person Mix. Each configuration used one seed. Both files completed all ten runs.
+
+**If the reference seems to have no effect**, check the chosen adapter, active cards and their strength. An empty node passes the base model through. Transparent PNGs can define the foreground. For opaque pictures, automatic background removal uses optional `onnxruntime` and [isnetis.onnx](https://huggingface.co/skytnt/anime-seg/resolve/main/isnetis.onnx). Place the segmentation file in `models/snapref_moss/` for offline use.
+
+[Earlier Moss PRE1 release](#snapref-moss-pre1) · [License](#license)
+
+---
+
+## SnapRef for Anima
+
 <p align="center">
   <img src="assets/v3/hero.jpg" width="100%" alt="SnapRef v3 stable, reference adapter for Anima: two characters in one picture">
 </p>
@@ -7,8 +126,7 @@
 > one picture of each character, tick **Two characters** and write only the scene: no masks, no regions, no training
 > per character. It is a new adapter trained from scratch: one file holds every mode (Character & Style,
 > Character, Style and Mix), with better one-character and Style results than v2. This is the stable release of v3.
-> **SnapRef Moss PRE1**, the separate adapter for MOSS-Image, is [further down this page](#snapref-moss);
-> the two are not interchangeable.
+> For MOSS-Image, see [SnapRef Moss v4 Stable](#snapref-moss).
 
 > [!IMPORTANT]
 > **Like SnapRef?** A ⭐ on [GitHub](https://github.com/ArcAnima/SnapRef) or a coffee on
@@ -55,7 +173,7 @@ shows the pictures that went in.</sub>
 
 This repository contains the ComfyUI nodes and the training, data generation and evaluation code for **SnapRef**,
 a reference adapter for [Anima](https://huggingface.co/circlestone-labs/Anima) base v1.0.
-**[v3](https://huggingface.co/0ppxnhximxr/snapref-v3)** is the newest release: a new adapter trained from
+**[v3](https://huggingface.co/0ppxnhximxr/snapref-v3)** is the current Anima release, trained from
 scratch on about 700,000 generated pictures, with a **Two characters** check, every mode in one file and better
 one-character and Style results than v2. It is the stable release.
 **[v2s PRE1](https://huggingface.co/0ppxnhximxr/snapref-v2s)** (v2a stable plus Style mode) and
@@ -99,8 +217,7 @@ read the whole file, and follow it exactly: ask me each of its questions and wai
 
 The agent asks you three short questions, one at a time: what to do (install or update, or remove), which node
 (**SnapRef for Anima**, **SnapRef Moss** or both), and which ComfyUI. It changes nothing before the third answer.
-It handles the node only: the adapter weights are still step 3 of the quick starts below. You can write to it in
-your own language. What it follows is in [`AGENT_SETUP.md`](AGENT_SETUP.md).
+For Moss v4, use the [v4 package](#quick-start-for-snapref-moss) above. The agent setup guide for Anima and Moss PRE1 is in [`AGENT_SETUP.md`](AGENT_SETUP.md).
 
 ## Quick start
 
@@ -108,7 +225,7 @@ Or [let an AI agent do steps 2 and 3](#install-update-or-remove-with-an-ai-agent
 
 1. Install Anima base v1.0 with its text encoder and VAE in ComfyUI.
 2. Copy [`comfyui_nodes/snapref/`](comfyui_nodes/snapref) from this repository to `ComfyUI/custom_nodes/snapref/`
-   and restart ComfyUI. This is the newest node; it works with every SnapRef version, and **Two characters, Mix and Style mode need it**.
+   and restart ComfyUI. It supports all SnapRef versions for Anima, and **Two characters, Mix and Style mode need it**.
    If SnapRef is already installed, update that copy in place (replace its files, or `git pull` if you cloned this
    repository into `custom_nodes`) and **keep only one SnapRef in `custom_nodes`**: when two copies are installed,
    the one that loads second is skipped, so an older copy can hide the Two characters check or Style mode.
@@ -668,7 +785,7 @@ repository yet.
 
 ## Compatibility and troubleshooting
 
-- **Forge Neo:** the [SnapRef Forge Neo extension](https://github.com/ArcAnima/SnapRef-Forge-Neo) supports SnapRef v3 and SnapRef Moss.
+- **Forge Neo:** the [SnapRef Forge Neo extension](https://github.com/ArcAnima/SnapRef-Forge-Neo) supports SnapRef v3 and SnapRef Moss PRE1. The Moss v4 instructions above cover ComfyUI.
 - **Two characters check dimmed or missing.** Dimmed: the selected adapter has no two-character branch (v2s and
   older files), or the mode is Style; select `snapref_v3.safetensors`. Missing: an older SnapRef node is
   loaded; update it as in the next point.
@@ -796,7 +913,7 @@ Character reference, several views of one character and per-reference weights. S
 
 ---
 
-## SnapRef Moss
+## SnapRef Moss PRE1
 
 <p align="center">
   <img src="assets/moss-pre1/hero.jpg" width="100%" alt="SnapRef Moss PRE1, reference adapter for MOSS-Image">
@@ -807,8 +924,7 @@ Character reference, several views of one character and per-reference weights. S
 > Give it one to four pictures of a character and write only the scene: no LoRA training, no caption for the picture.
 > It is a preview with a single mode: the character comes together with the look of its picture.
 > SnapRef Moss is a separate adapter with its own node in [`comfyui_nodes/snapref_moss/`](comfyui_nodes/snapref_moss)
-> and Apache-2.0 weights. **SnapRef for Anima** (v3, v2s PRE1, v2a stable) is the first part of this page;
-> the two are not interchangeable.
+> and Apache-2.0 weights. For the stable MOSS-Image release, see [SnapRef Moss v4](#snapref-moss).
 
 <p align="center">
   <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1"><img src="https://img.shields.io/badge/🤗%20weights-SnapRef%20Moss%20PRE1-9db84a" alt="weights SnapRef Moss PRE1"></a>
@@ -828,7 +944,7 @@ Character reference, several views of one character and per-reference weights. S
 </p>
 
 <p align="center">
-  <a href="#quick-start-for-snapref-moss">Quick start</a> ·
+  <a href="#quick-start-for-moss-pre1">Quick start</a> ·
   <a href="#install-update-or-remove-with-an-ai-agent">Install with an agent</a> ·
   <a href="comfyui_nodes/snapref_moss/README.md">Node guide</a> ·
   <a href="https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1">Model card</a> ·
@@ -841,7 +957,7 @@ Character reference, several views of one character and per-reference weights. S
 <sub>Each picture was made from reference pictures of its character and a prompt that names only the scene.
 The girl in the hat appears nine times, always from the same single reference picture.</sub>
 
-## Quick start for SnapRef Moss
+## Quick start for Moss PRE1
 
 Or [let an AI agent do steps 2 and 3](#install-update-or-remove-with-an-ai-agent).
 
@@ -882,6 +998,7 @@ With a reference, the character arrives together with the way its picture is dra
 ## License
 
 - **Code:** Apache-2.0 ([LICENSE](LICENSE)).
-- **Weights:** a derivative of the CircleStone Model, under the CircleStone Labs Non-Commercial License v1.2
+- **SnapRef Moss weights** use Apache-2.0. See the [v4 license](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4/blob/main/LICENSE) and the [PRE1 license](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1/blob/main/LICENSE).
+- **SnapRef for Anima weights** are a derivative of the CircleStone Model, under the CircleStone Labs Non-Commercial License v1.2
   (see the model cards, e.g. [v1a](https://huggingface.co/0ppxnhximxr/snapref-v1a)). Images generated with Anima are
   subject to that license as well. Not affiliated with or endorsed by CircleStone Labs.
