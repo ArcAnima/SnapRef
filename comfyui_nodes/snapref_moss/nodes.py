@@ -42,9 +42,36 @@ def _mode_inputs():
         "mode": (list(MODES), {"default": "Auto", "tooltip":
             "Auto follows the adapter. SnapRef Moss v4 supports all four modes. "
             "Character & Style uses the same pictures. Mix lets each picture carry its own role."}),
-        "style_share": ("FLOAT", {"default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05,
-            "tooltip": "Character & Style and Mix only. 0 = character, 1 = style. Strength scales both."}),
+        "style_share": ("FLOAT", {"default": -1.0, "min": -1.0, "max": 1.0, "step": 0.05,
+            "tooltip": "Legacy balance. Leave negative for independent strengths. Values from 0 to 1 override both controls for older workflows."}),
     }
+
+
+def _branch_inputs():
+    # Always append these widgets. ComfyUI saves the existing widgets by position.
+    return {role + "_strength": ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05,
+            "tooltip": f"LINEAR {role} multiplier for Character & Style and Mix. 0 disables this role, 1 keeps full strength."})
+            for role in ("character", "style")}
+
+
+def _branch_strengths(mode, chars, styles, style_share, character_strength, style_strength):
+    if mode not in ("Character & Style", "Mix"):
+        return float(bool(chars)), float(bool(styles))
+    # API graphs without the newly appended inputs predate the independent controls.
+    if style_share is None:
+        style_share = 0.5 if character_strength is None and style_strength is None else -1.0
+    share = float(style_share)
+    if not -1 <= share <= 1:
+        raise ValueError("SnapRef Moss: style_share must be between -1 and 1.")
+    if share >= 0:
+        return (1 - share, share) if chars and styles else (float(bool(chars)), float(bool(styles)))
+    c = 1.0 if character_strength is None else float(character_strength)
+    s = 1.0 if style_strength is None else float(style_strength)
+    if not (0 <= c <= 2 and 0 <= s <= 2):
+        raise ValueError("SnapRef Moss: character and style strengths must be between 0 and 2.")
+    return c if chars else 0.0, s if styles else 0.0
+
+
 log = logging.getLogger("snapref_moss")
 
 Picture = namedtuple("Picture", "rgb alpha weight label")     # PIL RGB, alpha uint8 [H, W] or None, float, str
@@ -185,7 +212,8 @@ def _style_file(meta):
 
 
 def _apply(model, vae, adapter: str, pictures: list, strength: float, fidelity: float, background: str,
-           mode="Auto", style_share=0.5, mix_roles=None, multi_character=False):
+           mode="Auto", style_share=None, mix_roles=None, multi_character=False,
+           character_strength=None, style_strength=None):
     slots = {i: p for i, p in pictures if p.weight > 0.0}
     pictures = list(slots.values())
     if not pictures or float(strength) == 0.0:
@@ -212,25 +240,25 @@ def _apply(model, vae, adapter: str, pictures: list, strength: float, fidelity: 
         {"Character & Style": "cs", "Style": "style", "Character": "char"}[mode]] * MAX_CARDS
     chars = [p for i,p in slots.items() if roles[i-1] != "style"]
     styles = [p for i,p in slots.items() if roles[i-1] != "char"]
-    if styles and not style:
+    char_gain, style_gain = _branch_strengths(mode, chars, styles, style_share, character_strength, style_strength)
+    if not char_gain and not style_gain:
+        return model
+    if style_gain and not style:
         raise ValueError("This mode needs a style adapter. Select SnapRef Moss v4.")
-    share = float(style_share) if styles and chars else float(bool(styles))
-    if not 0 <= share <= 1:
-        raise ValueError("SnapRef Moss: style_share must be between 0 and 1.")
     opts = dict(uncond_scale=1.0 - min(1.0, max(0.0, float(fidelity))), base_model=model.model)
     reader = None
-    if share > 0:
+    if style_gain:
         refs = [_prepare(model, vae, dm, p, "keep") for p in styles]
         scale = max(p.weight for p in styles) if mix_roles and mix_roles != "image" else 1.
-        reader = RT.Reader(ad, refs, strength=float(strength) * share * scale, **opts)
-    if share < 1:
+        reader = RT.Reader(ad, refs, strength=float(strength) * style_gain * scale, **opts)
+    if char_gain:
         char = _character_adapter(ad) if style else ad
         if multi_character is True and len(chars) > 1 and ad.multi is not None:
             char = ad.multi
         compat.check_adapter_fits(char, dm)
         refs = [_prepare(model, vae, dm, p, background) for p in chars]
         scale = max(p.weight for p in chars) if mix_roles and mix_roles != "image" else 1.
-        reader = RT.Reader(char, refs, strength=float(strength) * (1 - share) * scale, style_reader=reader, **opts)
+        reader = RT.Reader(char, refs, strength=float(strength) * char_gain * scale, style_reader=reader, **opts)
     log.info("[SnapRef Moss] %s (%s): %d picture(s) [%s], strength %g, fidelity %g", ad.name, "/".join(sorted(ad.stored)),
              len(refs), "; ".join(r.note for r in refs), float(strength), float(fidelity))
     return reader.patch(model)
@@ -271,6 +299,7 @@ class SnapRefMoss:
             opt[f"weight_{i}"] = ("FLOAT", {"default": 1.0, "min": 0.0, "max": 2.0, "step": 0.05, "tooltip": _WEIGHT_TIP})
         opt["multi_character"] = ("BOOLEAN", {"default": False, "label_on": "Separate characters",
             "label_off": "Same character", "tooltip": "Use the embedded multi-person branch for two or more character references. Base and PRE1 always use one identity."})
+        opt.update(_branch_inputs())
         return {"required": req, "optional": opt}
 
     RETURN_TYPES = ("MODEL",)
@@ -307,7 +336,8 @@ class SnapRefMoss:
             rgb, alpha = IM.open_picture(folder_paths.get_annotated_filepath(name))
             pictures.append((i, Picture(rgb, alpha, float(weight), os.path.basename(name))))
         return (_apply(model, vae, adapter, pictures, strength, fidelity, "auto",
-                       kw.get("mode", "Auto"), kw.get("style_share", 0.5), kw.get("mix_roles"), kw.get("multi_character", False)),)
+                       kw.get("mode", "Auto"), kw.get("style_share"), kw.get("mix_roles"), kw.get("multi_character", False),
+                       kw.get("character_strength"), kw.get("style_strength")),)
 
 
 class SnapRefMossAdvanced:
@@ -335,7 +365,8 @@ class SnapRefMossAdvanced:
                                "when there is one, else isnetis; without onnxruntime the whole picture, with a notice). "
                                "remove: the same, but an error when no mask can be made. keep: the whole picture"}),
             },
-            "optional": {**opt, **_mode_inputs(), "mix_roles": ("STRING", {"default": "char,style,char,char"}), "multi_character": ("BOOLEAN", {"default": False})},
+            "optional": {**opt, **_mode_inputs(), "mix_roles": ("STRING", {"default": "char,style,char,char"}),
+                         "multi_character": ("BOOLEAN", {"default": False}), **_branch_inputs()},
         }
 
     RETURN_TYPES = ("MODEL",)
@@ -363,7 +394,8 @@ class SnapRefMossAdvanced:
                 rgb = IM.whiten_transparent(rgb, alpha)
             pictures.append((i, Picture(rgb, alpha, weight, f"image_{i}")))
         return (_apply(model, vae, adapter, pictures, strength, fidelity, background,
-                       kw.get("mode", "Auto"), kw.get("style_share", 0.5), kw.get("mix_roles"), kw.get("multi_character", False)),)
+                       kw.get("mode", "Auto"), kw.get("style_share"), kw.get("mix_roles"), kw.get("multi_character", False),
+                       kw.get("character_strength"), kw.get("style_strength")),)
 
 
 def register_routes() -> None:

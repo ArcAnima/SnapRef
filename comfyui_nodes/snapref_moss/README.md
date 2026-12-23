@@ -31,7 +31,11 @@ Open [Winter citrus](workflows/snapref_moss_v4.json), select your adapter and dr
 
 **SnapRef Moss** accepts up to eight cards. **SnapRef Moss (Advanced)** accepts four wired `IMAGE` inputs with optional `MASK` inputs. In Advanced Mix, enter roles in input order, for example `char,char,style,style`.
 
-Start at **Strength** and **Fidelity** 1.0. Set a card's Strength to zero to ignore it. In Character & Style or Mix with both roles active, **Style share** balances identity (0) and rendering (1). Start at 0.5.
+Start with each card's **Strength** and **Fidelity** at 1.0. Set a card's Strength to zero to ignore it.
+
+**New in 4.1.0** · In Character & Style and Mix, **Character strength** and **Style strength** independently multiply each role's contribution. Start both at 1.0. Keep Character at 1.0 and try Style at 0.6 for a lighter touch. Each ranges from 0 (off) to 2. Changing style can still affect the face and composition.
+
+Upgrade the node, restart ComfyUI and refresh the browser. Keep your v4 weights. The panel converts older blends on load. A Style share of 0.60 becomes Character 0.40 and Style 0.60 when both roles are active. In Advanced and API graphs, leave `style_share` at `-1` to use the two new controls. A value from 0 to 1 restores the old balance.
 
 For PRE1 weights, use [the original workflow](workflows/snapref_moss.json) or [Advanced](workflows/snapref_moss_advanced.json) in Character mode. PRE1 supports one character.
 

@@ -439,7 +439,7 @@
         "none",
         1.0,
         "Character",
-        0.5,
+        -1.0,
         "char,style,style,style,style,style,style,style",
         "none",
         1.0,
@@ -450,6 +450,8 @@
         "none",
         1.0,
         false,
+        1.0,
+        1.0,
         "image"
       ]
     },
@@ -472,7 +474,7 @@
         "Node name for S&R": "MarkdownNote"
       },
       "widgets_values": [
-        "## Winter citrus\n\nDrop one portrait on the first card and run. Swap portraits to compare the same seed.\n\n**Same character** combines views of one person. For a group, switch to **Separate characters**, add one card per person and rewrite the prompt.\n\n**Mix** lets you assign character and style separately."
+        "## Winter citrus\n\nDrop one portrait on the first card and run. Swap portraits to compare the same seed.\n\n**Same character** combines views of one person. For a group, switch to **Separate characters**, add one card per person and rewrite the prompt.\n\n**Character & Style** uses one picture for both roles. In **Mix**, assign Char and Style to separate cards. Start both strengths at 1.0. Adjust Style strength while keeping Character strength fixed."
       ],
       "title": "SnapRef Moss v4 Stable"
     }

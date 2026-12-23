@@ -31,7 +31,11 @@ MOSS-Image에서 캐릭터와 화풍을 한 노드로 지정합니다. 한 캐�
 
 **SnapRef Moss**는 카드 8장까지 받습니다. **SnapRef Moss (Advanced)**는 `IMAGE` 입력 4개에 각각 `MASK`를 연결할 수 있습니다. Advanced에서 Mix를 쓰려면 입력 순서대로 `char,char,style,style`처럼 역할을 적습니다.
 
-**Strength**와 **Fidelity**는 1.0부터 시작하세요. 카드의 Strength를 0으로 내리면 그 그림을 무시합니다. Character & Style이나 Mix에서 두 역할을 함께 쓸 때 **Style share**는 0에 가까울수록 인물을, 1에 가까울수록 화풍을 강조합니다. 0.5부터 조절해 보세요.
+카드별 **Strength**와 **Fidelity**는 1.0부터 시작하세요. 카드의 Strength를 0으로 내리면 그 그림을 무시합니다.
+
+**4.1.0 변경점** · Character & Style과 Mix에서는 **Character strength**와 **Style strength**로 인물과 화풍의 강도를 각각 조절합니다. 둘 다 1.0으로 시작하세요. 화풍을 덜 반영하려면 인물은 1.0에 두고 화풍만 0.6으로 낮춰 보세요. 두 값 모두 0부터 2까지 조절할 수 있고, 0이면 해당 역할만 꺼집니다. 화풍을 바꾸면 얼굴이나 구도도 달라질 수 있습니다.
+
+기존 v4 가중치는 그대로 쓰세요. 노드를 교체한 뒤 ComfyUI를 재시작하고 브라우저를 새로고침하면 됩니다. 일반 노드는 기존 설정을 자동 변환합니다. 두 역할을 함께 쓰던 Style share 0.60은 인물 0.40과 화풍 0.60으로 열립니다. Advanced와 API에서는 `style_share`를 `-1`로 두면 새 조절값을 사용하고, 0~1이면 기존 비율을 사용합니다.
 
 PRE1 파일은 [기존 워크플로우](workflows/snapref_moss.json)나 [Advanced](workflows/snapref_moss_advanced.json)에서 Character 모드로 사용합니다. PRE1은 한 인물만 지원합니다.
 

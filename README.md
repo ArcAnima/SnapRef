@@ -39,7 +39,7 @@
 
 [Node guide](comfyui_nodes/snapref_moss/README.md) · [한국어 안내](comfyui_nodes/snapref_moss/README.ko.md) · [Workflow source](comfyui_nodes/snapref_moss/workflows/snapref_moss_v4.json)
 
-**FP8** saves about 75% of the download. The [bundled node 4.0.1](comfyui_nodes/snapref_moss) restores the matrices to BF16 when it loads them. Use this version for group references. Small details can change at the same seed.
+**FP8** saves about 75% of the download. The [bundled node 4.1.0](comfyui_nodes/snapref_moss) restores the matrices to BF16 when it loads them. Small details can change at the same seed.
 
 ## Reference modes
 
@@ -52,7 +52,9 @@
 
 **Same character** combines views of a single subject. Switch to **Separate characters** and give each person one picture for a group of two, three or four. In Mix, **Char** and **C&S** contribute people. A **Style** card only guides the rendering. Eight available card slots include the style inputs.
 
-Start with **Strength** and **Fidelity** at `1.0`. Lower Fidelity a little if the reference outfit keeps returning. In Character & Style or Mix, try **Style share** at `0.5` and adjust toward the character at `0` or the artwork at `1`. For connected image and mask inputs, use **SnapRef Moss (Advanced)**.
+**Node 4.1.0** adds independent **Character strength** and **Style strength** controls in Character & Style and Mix. Start both at `1.0`. Try Style at `0.6` for a lighter touch while keeping Character fixed. Set either to `0` to turn off that role. The panel converts older Style share settings on load. Keep your v4 weights.
+
+Lower Fidelity a little if the reference outfit keeps returning. For connected image and mask inputs, use [SnapRef Moss (Advanced)](comfyui_nodes/snapref_moss) with `style_share` at `-1` for independent controls.
 
 ## Everyday scenes
 
@@ -90,7 +92,7 @@ Turn off **Separate characters**. Each column uses three views of a single outfi
 
 ### One character, a second picture for style
 
-Choose **Mix**. Set the portrait to **Char** and the artwork to **Style**. Both Mix panels use a style share of `0.60`. Look closely at the face outline, the edges of the hair and the light on the cheeks.
+Choose **Mix**. Set the portrait to **Char** and the artwork to **Style**. To reproduce these panels, set Character strength to `0.40` and Style strength to `0.60`. Look closely at the face outline, the edges of the hair and the light on the cheeks.
 
 <img src="assets/moss-v4/07_mix.jpg" width="100%" alt="The same conductor in Character mode and two Mix runs with different style references">
 

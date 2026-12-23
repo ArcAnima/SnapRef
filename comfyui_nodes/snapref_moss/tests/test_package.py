@@ -349,7 +349,7 @@ def test_node_inputs_use_one_linear_scale(comfy):
                 if kind == "FLOAT":
                     o = opt[0]
                     if name == "style_share":
-                        assert (o["min"],o["default"],o["max"]) == (0,0.5,1)
+                        assert (o["min"],o["default"],o["max"]) == (-1,-1,1)
                         continue
                     assert o["min"] == 0.0 and o["default"] == 1.0 and "LINEAR" in o["tooltip"] or name == "fidelity", name
     assert simple["required"]["reference_1"][0][0] == "none" and simple["required"]["reference_1"][1]["image_upload"] is True
@@ -414,8 +414,8 @@ def test_style_mixed_and_shared_reads(comfy, monkeypatch):
     _png(comfy.inputs / "b.png", size=(112,64), transparent_right=True)
     dm,p = _patcher()
     node=N.SnapRefMoss()
-    def reader(mode, share=.5, name="style.safetensors", a="a.png", b="none"):
-        (m,) = node.apply(p,_VAE(),name,1.,1.,mode=mode,style_share=share,reference_1=a,reference_2=b)
+    def reader(mode, share=.5, name="style.safetensors", a="a.png", b="none", **kw):
+        (m,) = node.apply(p,_VAE(),name,1.,1.,mode=mode,style_share=share,reference_1=a,reference_2=b,**kw)
         return m.wrappers["diffusion_model"]["snapref_moss"][0].__self__
     x,t,ctx = inputs()
     def forward(r):
@@ -433,6 +433,20 @@ def test_style_mixed_and_shared_reads(comfy, monkeypatch):
     assert dual.refs[0].keep is not None and dual.style_reader.refs[0].keep is None
     assert torch.equal(forward(dual),mix)
     assert not torch.equal(mix,char) and not torch.equal(mix,style)
+    def independent(c, s):
+        return reader("Mix", -1, b="b.png", character_strength=c, style_strength=s)
+    assert torch.equal(forward(independent(.5,.5)),mix)
+    assert torch.equal(forward(independent(1,0)),char)
+    assert torch.equal(forward(independent(0,1)),style)
+    for s in (.5, 1, 1.5):
+        r = independent(1, s)
+        assert r.strength == 1 and r.style_reader.strength == s
+    assert node.apply(p,_VAE(),"style.safetensors",1.,1.,mode="Character & Style",
+                      reference_1="a.png",character_strength=0,style_strength=0)[0] is p
+    assert reader("Mix",-1,character_strength=.8,style_strength=2).strength == .8
+    assert reader("Mix",.6).strength == 1
+    with pytest.raises(ValueError, match="strengths"):
+        independent(1, float("nan"))
     assert torch.equal(forward(reader("Character & Style")),forward(reader("Mix",b="a.png")))
     (m,) = node.apply(p,_VAE(),"style.safetensors",1.,1.,mode="Mix",mix_roles="style,char,char,char,char,char,char,char",
                       reference_1="b.png",reference_8="a.png")

@@ -6,7 +6,7 @@
 //   an adapter that GET /snapref_moss/adapters reports without a style branch (a saved Style value is kept, with a warning).
 // - Mix: every card has its own mode (C&S / Char / Style), kept in the hidden mix_roles text ("char,style,..."),
 //   so a character picture and a style picture work in one generation. Mix is dimmed like Style.
-// Moss uses a single reader for each active role group, with one shared style balance.
+// Each active role has its own strength. Keep the old share slot for saved workflows.
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
@@ -15,7 +15,7 @@ const MIX_ROW = 34;
 const PANEL_MIN = 405;
 const MAX_REFERENCES = 8;
 const NONE = "none";
-const HIDDEN = ["strength","style_share","mode","fidelity","upload","image_upload","mix_roles"];
+const HIDDEN = ["strength","style_share","character_strength","style_strength","mode","fidelity","upload","image_upload","mix_roles"];
 for (let i = 1; i <= MAX_REFERENCES; i++) HIDDEN.push(`reference_${i}`, `weight_${i}`);
 
 async function uploadFile(file) {
@@ -292,11 +292,18 @@ function css() {
   document.head.appendChild(s);
 }
 
+export function legacyStrengths(mode, share, activeRoles) {
+  const both = mode === "Character & Style" || (mode === "Mix" &&
+    activeRoles.some(r => r !== "style") && activeRoles.some(r => r !== "char"));
+  return both ? [1 - share, share] : [1, 1];
+}
+
 function slider(label, min, max, step, get, set) {
   const el = document.createElement("div");
   el.className = "srm-slider";
   el.innerHTML = `<label>${label}</label><input type="range" min="${min}" max="${max}" step="${step}"><output></output>`;
   const r = el.querySelector("input");
+  r.setAttribute("aria-label", label);
   const o = el.querySelector("output");
   const paint = () => {
     o.textContent = Number(r.value).toFixed(2);
@@ -541,14 +548,19 @@ app.registerExtension({
       warn.className = "srm-warn";
       warn.setAttribute("role", "status");
       warn.hidden = true;
-      const shareW = W("style_share");
-      const share = slider("Style share", 0, 1, 0.05, () => shareW?.value ?? 0.5,
-        v => { shareW.value = v; node.setDirtyCanvas(true, true); });
-      foot.append(share.el, fid.el, hint, promptLine, warn);
+      const gains = ["Character", "Style"].map(role => {
+        const w = W(role.toLowerCase() + "_strength");
+        const control = slider(role + " strength", 0, 2, 0.05, () => w?.value ?? 1,
+          v => { w.value = v; node.setDirtyCanvas(true, true); });
+        control.el.style.marginBottom = "5px";
+        return control;
+      });
+      foot.append(...gains.map(g => g.el), fid.el, hint, promptLine, warn);
 
       panel.append(modebar, cards, foot);
       let rows = 1;
-      const minHeight = () => PANEL_MIN + (rows - 1) * 240 + (mix.on() ? rows * MIX_ROW : 0);
+      const minHeight = () => PANEL_MIN + (rows - 1) * 240 + (mix.on() ? rows * MIX_ROW : 0)
+        + (mix.on() || selected() === "Character & Style" ? 32 : 0);
       const dom = node.addDOMWidget("snapref_moss_panel", "SNAPREF_MOSS_PANEL", panel, {
         serialize: false, hideOnZoom: false, getMinHeight: minHeight,
       });
@@ -579,8 +591,10 @@ app.registerExtension({
         const copy = modeCopy(mode);
         const s = support();
         const blend = mode === "Character & Style" || mode === "Mix";
-        share.el.style.display = blend ? "" : "none";
-        share.sync();
+        for (const gain of gains) {
+          gain.el.style.display = blend ? "" : "none";
+          gain.sync();
+        }
         panel.style.setProperty("--srm-accent", copy.accent);
         panel.dataset.mode = copy.key;
         const need = `${minHeight()}px`;   // Mix rows are taller (the role switch)
@@ -595,7 +609,7 @@ app.registerExtension({
           b.setAttribute("aria-pressed", String(state.on));
           b.title = state.title;
         });
-        hint.textContent = blend ? "Style share balances the character and style reads." : copy.fidelity;
+        hint.textContent = blend ? "Adjust each role separately. Set either to 0 to turn it off." : copy.fidelity;
         promptText.textContent = mix.on() ? mixPrompt(roles(), refWidgets.map((w) => !!viewUrl(w.name?.value))) : copy.prompt;
         const multi = W("multi_character")?.value === true;
         const packaged = adapterInfo?.adapters?.[adapterW?.value]?.multi;
@@ -685,8 +699,19 @@ app.registerExtension({
         if (w.name === "multi_character" && typeof w.value !== "boolean") w.value = false;
         if (/^reference_\d+$/.test(w.name) && typeof w.value !== "string") w.value = NONE;
         if ((/^weight_\d+$/.test(w.name) || w.name === "strength" || w.name === "fidelity") && !Number.isFinite(Number(w.value))) w.value = 1;
-        if (w.name === "style_share" && !Number.isFinite(Number(w.value))) w.value = 0.5;
+        if (["character_strength", "style_strength"].includes(w.name) && !Number.isFinite(w.value)) w.value = 1;
       }
+      // 4.0 saved the upload button where the first new number is now. Convert the
+      // old balance once, including Mix graphs containing just one active role.
+      const share = get("style_share");
+      if (share && Number(share.value) >= 0 && Number(share.value) <= 1) {
+        const active = parseRoles(roles?.value, MAX_REFERENCES).filter((_, i) =>
+          viewUrl(get(`reference_${i + 1}`)?.value) && get(`weight_${i + 1}`)?.value > 0);
+        const [c, s] = legacyStrengths(mode?.value, Number(share.value), active);
+        get("character_strength").value = c;
+        get("style_strength").value = s;
+      }
+      if (share) share.value = -1;
       this.snaprefSync?.(false);
       return r;
     };
