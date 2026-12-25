@@ -14,6 +14,12 @@ snapref = load_snapref()
 # Explicit expected destinations, independent of the production map construction.
 EXPECTED = (0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19,
             20, 22, 23, 25, 26, 28, 29, 31, 32, 34, 35, 37, 38, 39)
+EXPECTED_38B = (0, 1, 4, 5, 8, 9, 12, 13, 16, 17, 20, 21, 24, 25,
+                26, 29, 30, 33, 34, 37, 38, 41, 42, 45, 46, 49, 50, 51)
+EXPECTED_29B_TO_38B = (
+    0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20, 21, 22, 24, 25,
+    26, 28, 29, 30, 32, 33, 34, 36, 37, 38, 40, 41, 42, 44, 45, 46, 48, 49, 50, 51,
+)
 
 
 class Attention(TinyAttention):
@@ -59,20 +65,25 @@ def result(model, i):
 
 class BlockLayoutTests(unittest.TestCase):
     def test_native_layouts(self):
-        for count in (28, 40):
+        for count in (28, 40, 52):
             self.assertEqual(snapref._adapter_block_map(range(count), TinyAnima(count)), tuple(range(count)))
 
     def test_expansion_map(self):
         self.assertEqual(snapref._adapter_block_map(range(28), TinyAnima(40)), EXPECTED)
+        self.assertEqual(snapref._adapter_block_map(range(28), TinyAnima(52)), EXPECTED_38B)
+        self.assertEqual(snapref._adapter_block_map(range(40), TinyAnima(52)), EXPECTED_29B_TO_38B)
 
     def test_unknown_and_incomplete_layouts(self):
-        for indices, count in ((range(28), 36), (range(40), 28), (range(27), 40), ([], 40)):
+        for indices, count in ((range(28), 36), (range(40), 28), (range(52), 28), (range(52), 40),
+                               (range(27), 40), (range(27), 52), (range(39), 52), ([], 40), ([], 52)):
             with self.assertRaises(ValueError):
                 snapref._adapter_block_map(indices, TinyAnima(count))
 
     def test_other_model_type_not_guessed(self):
         with self.assertRaises(ValueError):
             snapref._adapter_block_map(range(28), SimpleNamespace(blocks=[None] * 40))
+        with self.assertRaises(ValueError):
+            snapref._adapter_block_map(range(28), SimpleNamespace(blocks=[None] * 52))
 
 
 class HookTests(unittest.TestCase):
@@ -95,6 +106,24 @@ class HookTests(unittest.TestCase):
         for i in set(range(40)) - set(EXPECTED):
             torch.testing.assert_close(result(model, i), torch.zeros(1, 2))
 
+    def test_expanded_38b_hooks_land_on_original_layers(self):
+        model, ad = TinyAnima(52), adapter(28)
+        ad.install(model)
+        active(ad)
+        for src, dst in enumerate(EXPECTED_38B):
+            torch.testing.assert_close(result(model, dst), torch.full((1, 2), float(src + 1)))
+        for i in set(range(52)) - set(EXPECTED_38B):
+            torch.testing.assert_close(result(model, i), torch.zeros(1, 2))
+
+    def test_expanded_38b_40_to_52_hooks_land_on_29b_layers(self):
+        model, ad = TinyAnima(52), adapter(40)
+        ad.install(model)
+        active(ad)
+        for src, dst in enumerate(EXPECTED_29B_TO_38B):
+            torch.testing.assert_close(result(model, dst), torch.full((1, 2), float(src + 1)))
+        for i in set(range(52)) - set(EXPECTED_29B_TO_38B):
+            torch.testing.assert_close(result(model, i), torch.zeros(1, 2))
+
     def test_repeated_install_does_not_double_delta(self):
         model, ad = TinyAnima(40), adapter()
         ad.install(model)
@@ -105,12 +134,14 @@ class HookTests(unittest.TestCase):
     def test_one_adapter_can_serve_both_models_without_mutating_keys(self):
         ad = adapter()
         before = tuple(ad.lora)
-        base, expanded = TinyAnima(28), TinyAnima(40)
-        ad.install(expanded)
+        base, expanded_29b, expanded_38b = TinyAnima(28), TinyAnima(40), TinyAnima(52)
+        ad.install(expanded_38b)
+        ad.install(expanded_29b)
         ad.install(base)
         active(ad)
         torch.testing.assert_close(result(base, 2), torch.full((1, 2), 3.0))
-        torch.testing.assert_close(result(expanded, 3), torch.full((1, 2), 3.0))
+        torch.testing.assert_close(result(expanded_29b, 3), torch.full((1, 2), 3.0))
+        torch.testing.assert_close(result(expanded_38b, 4), torch.full((1, 2), 3.0))
         self.assertEqual(before, tuple(ad.lora))
 
     def test_inactive_adapter_does_not_change_model(self):
@@ -168,11 +199,24 @@ class ReferenceCacheTests(unittest.TestCase):
         snapref._set_attn_state(model, None)
 
     def test_both_reference_and_target_streams_use_the_remapped_layer(self):
-        model, ad = TinyAnima(40), adapter()
+        for count, last in ((40, 39), (52, 51)):
+            model, ad = TinyAnima(count), adapter()
+            ad.install(model)
+            for stream in ("ref", "tgt"):
+                active(ad, stream=stream)
+                torch.testing.assert_close(result(model, last), torch.full((1, 2), 28.0))
+
+    def test_reference_cache_uses_all_52_actual_model_layers(self):
+        model, ad = TinyAnima(52), adapter()
         ad.install(model)
-        for stream in ("ref", "tgt"):
-            active(ad, stream=stream)
-            torch.testing.assert_close(result(model, 39), torch.full((1, 2), 28.0))
+        record = [None] * 52
+        snapref._set_attn_state(model, {"record": record})
+        for i, block in enumerate(model.blocks):
+            block.self_attn(torch.full((1, 1, 1, 2), float(i)))
+        for i in range(52):
+            torch.testing.assert_close(record[i][0], torch.full((1, 1, 1, 2), float(i)))
+            torch.testing.assert_close(record[i][1], torch.full((1, 1, 1, 2), float(i + 100)))
+        snapref._set_attn_state(model, None)
 
 
 class NodeValidationTests(unittest.TestCase):
