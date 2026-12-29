@@ -16,6 +16,13 @@
   <a href="https://discord.gg/9JfBRpAmPZ"><img src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&amp;logo=discord&amp;logoColor=white" height="24" alt="SnapRef announcements on Discord"></a>
 </p>
 
+<p align="center">
+  <a href="https://ko-fi.com/luis3207"><picture>
+    <source media="(max-width: 560px)" srcset="assets/moss-v4/support-compact.svg">
+    <img src="assets/moss-v4/support.svg" width="100%" alt="Please support SnapRef! So far, I’ve covered 99.9% of SnapRef’s development costs out of pocket. Your support helps pay for GPU time for the next training run. Support SnapRef on Ko-fi">
+  </picture></a>
+</p>
+
 [Try the demo](https://huggingface.co/spaces/0ppxnhximxr/snapref-moss-v4) · [Model card](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4) · [Civitai](https://civitai.com/models/3028191/snapref?modelVersionId=3528526) · [Moss quick start](#quick-start-for-snapref-moss) · [Reference modes](#reference-modes) · [Examples](#everyday-scenes) · [SnapRef for Anima](#snapref-for-anima)
 
 <img src="assets/moss-v4/00_gallery.jpg" width="100%" alt="Eight scenes made with SnapRef Moss v4, from a yacht in motion to a night ferry">

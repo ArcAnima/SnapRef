@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 174" role="img" aria-labelledby="title">
+  <title id="title">Please support SnapRef! So far, I’ve covered 99.9% of SnapRef’s development costs out of pocket. Your support helps pay for GPU time for the next training run. Support SnapRef on Ko-fi</title>
+  <style>
+    text { fill: #9da8bc } .em { fill: #d9deeb; font-weight: bold } .link { fill: #ae91ff; font-weight: bold; text-decoration: underline }
+    @media (prefers-color-scheme: light) { .paper { fill: #f5f3ff } .edge { fill: #8e51ff } text { fill: #475569 } .em { fill: #1f2937 } .link { fill: #6d28d9 } }
+  </style>
+  <rect class="paper" width="100%" height="100%" fill="#15102C"/>
+  <rect class="edge" width="4" height="100%" fill="#5D0EC0"/>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="15.5">
+    <text x="16" y="27"><tspan class="em">Please support SnapRef!</tspan> So far, I’ve</text>
+    <text x="16" y="49">covered <tspan class="em">99.9% of SnapRef’s</tspan></text>
+    <text x="16" y="71"><tspan class="em">development costs</tspan> out of pocket.</text>
+    <text x="16" y="93">Your support helps pay for GPU</text>
+    <text x="16" y="115">time for the next training run.</text>
+    <text x="16" y="154"><tspan class="link">Support SnapRef on Ko-fi</tspan></text>
+  </g>
+</svg>
