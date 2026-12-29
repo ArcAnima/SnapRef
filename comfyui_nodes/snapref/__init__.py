@@ -256,6 +256,12 @@ _hook_memory_release()
 
 # Anima-2.9B inserts these blocks into the 28-block base, shifting its original layers.
 _INSERTED_29B = frozenset((2, 5, 8, 11, 14, 17, 21, 24, 27, 30, 33, 36))
+_BASE_TO_29B = tuple(i for i in range(40) if i not in _INSERTED_29B)
+
+# Anima-3.8B inserts twelve more blocks on top of the 40-block Anima-2.9B layout.
+_INSERTED_38B_G2 = frozenset((3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47))
+_ANIMA_29B_TO_38B = tuple(i for i in range(52) if i not in _INSERTED_38B_G2)
+_BASE_TO_38B = tuple(_ANIMA_29B_TO_38B[i] for i in _BASE_TO_29B)
 
 
 def _adapter_block_map(indices, model) -> tuple[int, ...]:
@@ -265,10 +271,16 @@ def _adapter_block_map(indices, model) -> tuple[int, ...]:
     model_blocks = len(model.blocks)
     if max(indices) + 1 == model_blocks:
         return tuple(range(model_blocks))
-    if isinstance(model, AnimaModel) and model_blocks == 40 and indices == set(range(28)):
-        return tuple(i for i in range(40) if i not in _INSERTED_29B)
+    if isinstance(model, AnimaModel):
+        if model_blocks == 40 and indices == set(range(28)):
+            return _BASE_TO_29B
+        if model_blocks == 52 and indices == set(range(28)):
+            return _BASE_TO_38B
+        if model_blocks == 52 and indices == set(range(40)):
+            return _ANIMA_29B_TO_38B
     raise ValueError(f"Adapter covers {max(indices) + 1} blocks but the model has {model_blocks}. "
-                     "Only native layouts and the 28-to-40-block Anima-2.9B expansion are supported.")
+                     "Only native layouts and the Anima-2.9B (40-block) / Anima-3.8B (52-block) "
+                     "expansions are supported.")
 
 
 # Anima.preprocess_text_embeds(text_embeds, text_ids, t5xxl_weights): ComfyUI 0.14.0 (76a7fa9);
